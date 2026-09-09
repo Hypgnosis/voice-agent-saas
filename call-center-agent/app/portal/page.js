@@ -40,6 +40,19 @@ export default function PortalPage() {
             sessionStorage.setItem('portal_uid', user.uid);
             sessionStorage.setItem('portal_email', user.email || '');
 
+            // Admin accounts see every business (not just ones they own), so
+            // redirecting to businesses[0] would silently strand them on
+            // whichever business happens to sort first alphabetically —
+            // send admins to the full God Mode dashboard instead.
+            const roleRes = await fetch('/api/auth/verify-master', {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${idToken}` },
+            });
+            if (roleRes.ok) {
+                window.location.href = '/admin/super';
+                return;
+            }
+
             // Fetch the user's business to determine redirect slug
             const res = await fetch('/api/businesses', {
                 headers: { 'Authorization': `Bearer ${idToken}` },
