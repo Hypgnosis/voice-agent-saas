@@ -20,7 +20,8 @@ export const PALETTES = {
 export const IMAGE_SLOTS = {
     hero: { aspect: '16:9', label: 'Hero' },
     about: { aspect: '4:3', label: 'About' },
-    services: { aspect: '3:2', label: 'Services' },
+    // 4:3, not 3:2: Google Flow's renderer only offers 16:9, 4:3, 1:1 and portrait ratios.
+    services: { aspect: '4:3', label: 'Services' },
 };
 
 const LIMITS = {

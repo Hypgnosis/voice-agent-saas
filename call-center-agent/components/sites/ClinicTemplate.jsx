@@ -114,7 +114,7 @@ export default function ClinicTemplate({ site, slug, preview = false }) {
                             {c.services_intro && <p className="mt-4 text-base leading-relaxed" style={{ color: 'var(--muted)' }}>{c.services_intro}</p>}
                             {images.services && (
                                 // eslint-disable-next-line @next/next/no-img-element
-                                <img src={images.services} alt="" className="mt-8 w-full aspect-[3/2] object-cover rounded-2xl" />
+                                <img src={images.services} alt="" className="mt-8 w-full aspect-[4/3] object-cover rounded-2xl" />
                             )}
                         </div>
                         <ul className="grid sm:grid-cols-2 gap-4">

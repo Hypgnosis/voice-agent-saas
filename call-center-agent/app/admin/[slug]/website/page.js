@@ -61,6 +61,8 @@ export default function WebsiteBuilder({ params }) {
     const [photoState, setPhotoState] = useState({});
     const [attest, setAttest] = useState(false);
     const [openGroup, setOpenGroup] = useState('Hero');
+    const [imageProvider, setImageProvider] = useState('flow');
+    const [renderer, setRenderer] = useState(null);
     const toastTimer = useRef(null);
 
     const showToast = useCallback((message, type = 'success') => {
@@ -89,6 +91,8 @@ export default function WebsiteBuilder({ params }) {
                 setBusiness({ ...data.business });
                 setSite(data.site);
                 setSourceUrl(data.site.source_url || '');
+                setImageProvider(data.image_provider || 'flow');
+                setRenderer(data.renderer || null);
             } catch (e) {
                 if (e.status === 401 || e.status === 403) setDenied(true);
                 else showToast(e.message, 'error');
@@ -150,8 +154,13 @@ export default function WebsiteBuilder({ params }) {
         setPhotoState((s) => ({ ...s, [slot]: 'working' }));
         try {
             const data = await api(`/api/businesses/${business.id}/site/image`, { method: 'POST', body: JSON.stringify({ slot, prompt }) });
-            setSite((s) => ({ ...s, images: { ...(s.images || {}), [slot]: data.url } }));
-            setPhotoState((s) => ({ ...s, [slot]: 'done' }));
+            if (data.queued) {
+                // Rendered later by the Google Flow worker; the poller below picks it up.
+                setSite((s) => ({ ...s, image_jobs: { ...(s.image_jobs || {}), [slot]: { id: data.job_id, status: 'queued', error: '' } } }));
+            } else {
+                setSite((s) => ({ ...s, images: { ...(s.images || {}), [slot]: data.url } }));
+            }
+            setPhotoState((s) => ({ ...s, [slot]: '' }));
             return true;
         } catch (e) {
             setPhotoState((s) => ({ ...s, [slot]: 'error' }));
@@ -159,6 +168,21 @@ export default function WebsiteBuilder({ params }) {
             return false;
         }
     };
+
+    // While Flow renders are pending, refresh photos and job states every 8 s.
+    // Only images/image_jobs are merged, so unsaved text edits are kept.
+    const pendingRenders = Object.values(site?.image_jobs || {}).some((j) => j?.status === 'queued' || j?.status === 'working');
+    useEffect(() => {
+        if (!pendingRenders || !business?.id) return undefined;
+        const timer = setInterval(async () => {
+            try {
+                const data = await api(`/api/businesses/${business.id}/site`);
+                setSite((s) => ({ ...s, images: data.site.images || {}, image_jobs: data.site.image_jobs || {} }));
+                setRenderer(data.renderer || null);
+            } catch { /* try again next tick */ }
+        }, 8000);
+        return () => clearInterval(timer);
+    }, [pendingRenders, business?.id, api]);
 
     const onGenerate = async () => {
         if (dirty && !window.confirm('Generating replaces the text you edited. Continue?')) return;
@@ -175,11 +199,14 @@ export default function WebsiteBuilder({ params }) {
             setSteps([
                 { id: 'read', label: `Read the business${pages} and wrote the site`, state: 'done' },
                 ...(data.knowledge_base_filled ? [{ id: 'kb', label: "Filled the voice agent's empty knowledge base with the same facts", state: 'done' }] : []),
-                { id: 'photos', label: 'Creating photos with Nano Banana 3', state: 'working' },
+                { id: 'photos', label: imageProvider === 'flow' ? 'Sending photos to Google Flow (Nano Banana 3)' : 'Creating photos with Nano Banana 3', state: 'working' },
             ]);
             const results = await Promise.all(data.image_slots.map((slot) => makePhoto(slot, data.site.image_prompts?.[slot])));
             const ok = results.filter(Boolean).length;
-            setSteps((s) => s.map((x) => (x.id === 'photos' ? { ...x, label: `Created ${ok} of ${results.length} photos`, state: ok === results.length ? 'done' : 'error' } : x)));
+            const label = imageProvider === 'flow'
+                ? `Sent ${ok} of ${results.length} photos to Google Flow. They appear here as they finish.`
+                : `Created ${ok} of ${results.length} photos`;
+            setSteps((s) => s.map((x) => (x.id === 'photos' ? { ...x, label, state: ok === results.length ? 'done' : 'error' } : x)));
         } catch (e) {
             setSteps((s) => s.map((x) => (x.state === 'working' ? { ...x, state: 'error' } : x)));
             showToast(e.message, 'error');
@@ -281,12 +308,24 @@ export default function WebsiteBuilder({ params }) {
                     )}
 
                     <section className={CARD}>
-                        <h2 className={H}><ImageIcon size={14} /> Photos · Nano Banana 3</h2>
+                        <h2 className={H}><ImageIcon size={14} /> Photos · Nano Banana 3{imageProvider === 'flow' ? ' via Google Flow' : ''}</h2>
+                        {imageProvider === 'flow' && (
+                            <p className={`mb-4 text-[11px] rounded-md px-3 py-2 border ${renderer?.flow_ready ? 'border-green-400/30 text-green-200/80 bg-green-400/5' : 'border-amber-400/30 text-amber-100/80 bg-amber-400/5'}`}>
+                                {renderer?.flow_ready
+                                    ? 'Google Flow renderer is online.'
+                                    : renderer?.online
+                                        ? `Flow renderer is running but not ready: ${renderer.why || 'check the Flow window'}. Photos wait in the queue.`
+                                        : 'Google Flow renderer is offline. Photos wait in the queue until it runs on the studio computer.'}
+                            </p>
+                        )}
                         <div className="space-y-4">
-                            {Object.entries(IMAGE_SLOTS).map(([slot, def]) => (
+                            {Object.entries(IMAGE_SLOTS).map(([slot, def]) => {
+                                const job = site.image_jobs?.[slot];
+                                const rendering = photoState[slot] === 'working' || job?.status === 'queued' || job?.status === 'working';
+                                return (
                                 <div key={slot} className="flex gap-3">
                                     <div className="w-24 h-16 shrink-0 rounded-md overflow-hidden bg-white/5 border border-border-clinical flex items-center justify-center">
-                                        {photoState[slot] === 'working'
+                                        {rendering
                                             ? <Loader2 size={16} className="animate-spin text-archytech-violet" />
                                             // eslint-disable-next-line @next/next/no-img-element
                                             : site.images?.[slot] ? <img src={site.images[slot]} alt="" className="w-full h-full object-cover" /> : <ImageIcon size={16} className="text-mercury/20" />}
@@ -296,7 +335,7 @@ export default function WebsiteBuilder({ params }) {
                                             <span className={LC + ' !mb-0'}>{def.label} · {def.aspect}</span>
                                             <button
                                                 onClick={() => makePhoto(slot, site.image_prompts?.[slot])}
-                                                disabled={photoState[slot] === 'working' || !site.image_prompts?.[slot]}
+                                                disabled={rendering || !site.image_prompts?.[slot]}
                                                 className="text-[11px] inline-flex items-center gap-1 text-archytech-violet disabled:opacity-40"
                                             >
                                                 <RefreshCw size={12} /> {site.images?.[slot] ? 'Redo' : 'Create'}
@@ -309,9 +348,13 @@ export default function WebsiteBuilder({ params }) {
                                             value={site.image_prompts?.[slot] || ''}
                                             onChange={(e) => { setSite((s) => ({ ...s, image_prompts: { ...(s.image_prompts || {}), [slot]: e.target.value } })); setDirty(true); }}
                                         />
+                                        {job?.status === 'queued' && <p className="mt-1 text-[11px] text-mercury/50">Waiting in the Google Flow queue…</p>}
+                                        {job?.status === 'working' && <p className="mt-1 text-[11px] text-archytech-violet">Rendering in Google Flow…</p>}
+                                        {job?.status === 'failed' && <p className="mt-1 text-[11px] text-red-300">Render failed: {job.error || 'unknown error'}. Press Redo to try again.</p>}
                                     </div>
                                 </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     </section>
 

@@ -1,10 +1,14 @@
-// POST { slot, prompt? }: generate one site photo with Nano Banana 3.
+// POST { slot, prompt? }: make one site photo with Nano Banana 3.
+// With the Flow provider (default) this only queues the render; the
+// Flow render worker fills it in and the editor polls for the result.
 
 import { NextResponse } from 'next/server';
 import { GoogleGenAI } from '@google/genai';
 import { handleAuthError } from '@/lib/auth/verifySession';
+import { adminDb } from '@/lib/firebase/admin';
 import { requireSiteAccess, getSite, saveSite, consumeQuota } from '@/lib/sites/store';
-import { generateSiteImage, storeSiteImage } from '@/lib/sites/images';
+import { generateSiteImage, IMAGE_PROVIDER, queueFlowRender } from '@/lib/sites/images';
+import { saveAsset } from '@/lib/sites/assets';
 import { IMAGE_SLOTS } from '@/lib/sites/schema';
 import { resolveGeminiKey } from '@/lib/ai/geminiKey';
 
@@ -29,6 +33,18 @@ export async function POST(request, { params }) {
         const prompt = String(body.prompt || site.image_prompts?.[slot] || '').trim();
         if (!prompt) return NextResponse.json({ error: 'Generate the site text first, or describe the photo you want.' }, { status: 400 });
 
+        if (IMAGE_PROVIDER === 'flow') {
+            if (!(await consumeQuota(business.id, 'images'))) {
+                return NextResponse.json({ error: 'Daily limit for photos reached. Try again tomorrow.' }, { status: 429 });
+            }
+            const jobId = await queueFlowRender(adminDb, { businessId: business.id, slot, prompt, uid: session.uid });
+            await saveSite(business.id, {
+                image_prompts: { [slot]: prompt.slice(0, 1200) },
+                image_jobs: { [slot]: { id: jobId, status: 'queued', at: new Date().toISOString(), error: '' } },
+            }, session.uid);
+            return NextResponse.json({ slot, queued: true, job_id: jobId });
+        }
+
         const apiKey = resolveGeminiKey(business);
         if (!apiKey) return NextResponse.json({ error: 'AI is not configured for this business.' }, { status: 503 });
         if (!(await consumeQuota(business.id, 'images'))) {
@@ -37,7 +53,7 @@ export async function POST(request, { params }) {
 
         const ai = new GoogleGenAI({ apiKey });
         const image = await generateSiteImage({ ai, prompt, slot });
-        const url = await storeSiteImage(business.id, image);
+        const url = await saveAsset(adminDb, business.id, image);
 
         // set(..., { merge: true }) merges map fields key by key, so photos
         // generated in parallel don't overwrite each other.

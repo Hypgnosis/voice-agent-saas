@@ -1,21 +1,50 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// SITE IMAGES — Nano Banana 3 photos, stored in Firebase Storage
+// SITE IMAGES — Nano Banana 3 photos for generated sites
 // ═══════════════════════════════════════════════════════════════════════════
-// Files stay private in the bucket and are served through
-// /api/sites/assets/[bid]/[file], so no bucket ACL or expiring signed URL
-// is needed for a page that must keep working.
+// Where renders happen (SITE_IMAGE_PROVIDER):
+//  - "flow" (default): queued in Firestore (site_render_jobs) and rendered by
+//    tools/flow-render-worker.mjs through the owner's Google Flow account on
+//    the studio computer. Needs that worker running.
+//  - "gemini": rendered in this request through the Gemini API (needs a key
+//    with billing on; free-tier keys get no Nano Banana 3 quota).
+// Either way the photo ends up in site_assets (see ./assets.js).
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { randomUUID } from 'node:crypto';
-import { adminStorage } from '@/lib/firebase/admin';
 import { MODEL_SITE_IMAGE } from '@/lib/config/models';
 import { IMAGE_SLOTS } from '@/lib/sites/schema';
 import { withTransientRetry } from '@/lib/ai/retry';
 
-const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
-export const ASSET_FILE = /^[0-9a-f-]{36}\.(png|jpg|webp)$/;
+export const IMAGE_PROVIDER = process.env.SITE_IMAGE_PROVIDER === 'gemini' ? 'gemini' : 'flow';
+export const RENDER_JOBS = 'site_render_jobs';
+export const WORKER_HEARTBEAT = { collection: 'system', doc: 'flow_render_worker' };
 
-const GUARDRAILS = ' Photorealistic editorial photograph. No text, no letters, no logos, no signage, no watermarks, no recognizable faces.';
+export const GUARDRAILS = ' Photorealistic editorial photograph. No text, no letters, no logos, no signage, no watermarks, no recognizable faces.';
+
+export async function queueFlowRender(db, { businessId, slot, prompt, uid }) {
+    const ref = db.collection(RENDER_JOBS).doc();
+    await ref.set({
+        business_id: businessId,
+        slot,
+        aspect_ratio: IMAGE_SLOTS[slot]?.aspect || '16:9',
+        prompt: `${String(prompt).slice(0, 1500)}${GUARDRAILS}`,
+        status: 'queued',
+        requested_by: uid || null,
+        created_at: new Date().toISOString(),
+    });
+    return ref.id;
+}
+
+export async function renderWorkerStatus(db) {
+    const snap = await db.collection(WORKER_HEARTBEAT.collection).doc(WORKER_HEARTBEAT.doc).get();
+    const lastSeen = snap.exists ? snap.data().last_seen : null;
+    const online = Boolean(lastSeen && Date.now() - Date.parse(lastSeen) < 90_000);
+    return {
+        online,
+        last_seen: lastSeen,
+        flow_ready: online && snap.data().flow_ready === true,
+        why: online ? String(snap.data().why || '') : '',
+    };
+}
 
 export async function generateSiteImage({ ai, prompt, slot }) {
     const aspectRatio = IMAGE_SLOTS[slot]?.aspect || '16:9';
@@ -33,31 +62,5 @@ export async function generateSiteImage({ ai, prompt, slot }) {
         const reason = response?.candidates?.[0]?.finishReason || response?.promptFeedback?.blockReason || 'no image returned';
         throw new Error(`The image model did not return a picture (${reason}).`);
     }
-    const mimeType = image.inlineData.mimeType || 'image/png';
-    return { buffer: Buffer.from(image.inlineData.data, 'base64'), mimeType };
-}
-
-function bucket() {
-    if (!adminStorage) throw new Error('Firebase Storage is not configured.');
-    const name = process.env.FIREBASE_STORAGE_BUCKET;
-    if (!name) throw new Error('FIREBASE_STORAGE_BUCKET is not set.');
-    return adminStorage.bucket(name);
-}
-
-export async function storeSiteImage(businessId, { buffer, mimeType }) {
-    const ext = EXT[mimeType] || 'png';
-    const fileName = `${randomUUID()}.${ext}`;
-    await bucket().file(`sites/${businessId}/${fileName}`).save(buffer, {
-        metadata: { contentType: mimeType, cacheControl: 'public, max-age=31536000, immutable' },
-        resumable: false,
-        public: false,
-    });
-    return `/api/sites/assets/${encodeURIComponent(businessId)}/${fileName}`;
-}
-
-export async function readSiteImage(businessId, fileName) {
-    const file = bucket().file(`sites/${businessId}/${fileName}`);
-    const [buffer] = await file.download();
-    const [meta] = await file.getMetadata();
-    return { buffer, contentType: meta.contentType || 'image/png' };
+    return Buffer.from(image.inlineData.data, 'base64');
 }

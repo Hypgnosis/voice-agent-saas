@@ -4,6 +4,8 @@ import { NextResponse } from 'next/server';
 import { handleAuthError } from '@/lib/auth/verifySession';
 import { requireSiteAccess, getSite, saveSite, editorSite } from '@/lib/sites/store';
 import { sanitizeContent, sanitizePalette, sanitizeLang, IMAGE_SLOTS } from '@/lib/sites/schema';
+import { IMAGE_PROVIDER, renderWorkerStatus } from '@/lib/sites/images';
+import { adminDb } from '@/lib/firebase/admin';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,8 +13,16 @@ export async function GET(request, { params }) {
     try {
         const { bid } = await params;
         const { business } = await requireSiteAccess(request, bid);
-        const site = await getSite(business);
-        return NextResponse.json({ site: editorSite(site), business: { id: business.id, name: business.name, slug: business.slug, phone_number: business.phone_number || '' } });
+        const [site, renderer] = await Promise.all([
+            getSite(business),
+            IMAGE_PROVIDER === 'flow' ? renderWorkerStatus(adminDb).catch(() => ({ online: false })) : null,
+        ]);
+        return NextResponse.json({
+            site: editorSite(site),
+            business: { id: business.id, name: business.name, slug: business.slug, phone_number: business.phone_number || '' },
+            image_provider: IMAGE_PROVIDER,
+            renderer,
+        });
     } catch (e) {
         return handleAuthError(e);
     }
