@@ -622,10 +622,11 @@ function Dashboard({ currentUser }) {
                                     <h2 className="text-2xl font-bold tracking-tight">{selected.name}</h2>
                                     <p className="text-sm text-mercury/50 mt-1">Agent URL: <code className="text-archytech-violet text-xs">/agent/{selected.slug}</code></p>
                                 </div>
-                                <div className="flex gap-2">
+                                <div className="flex flex-wrap justify-end gap-2">
                                     <button onClick={() => { navigator.clipboard.writeText(`<iframe src="https://${window.location.host}/embed/${selected.slug}" width="100%" height="600px" style="border:none; border-radius:12px; overflow:hidden;" allow="microphone"></iframe>`); showToast("Iframe code copied!"); }} className="bg-mercury/10 text-mercury px-4 py-2 rounded-lg text-sm font-semibold border border-mercury/20 hover:bg-mercury/20 transition-colors flex items-center gap-2">Copy Iframe</button>
                                     <Link href={`/embed/${selected.slug}`} className="bg-archytech-violet/10 text-archytech-violet px-4 py-2 rounded-lg text-sm font-semibold border border-archytech-violet/20 hover:bg-archytech-violet/20 transition-colors flex items-center gap-2">Test Embed <ExternalLink size={14} /></Link>
                                     <Link href={`/agent/${selected.slug}`} className="bg-archytech-violet/10 text-archytech-violet px-4 py-2 rounded-lg text-sm font-semibold border border-archytech-violet/20 hover:bg-archytech-violet/20 transition-colors flex items-center gap-2">Test Agent <ExternalLink size={14} /></Link>
+                                    <Link href={`/admin/${selected.slug}/website`} className="bg-archytech-violet text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-archytech-violet/80 transition-colors flex items-center gap-2">Website Builder</Link>
                                 </div>
                             </div>
 
