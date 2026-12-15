@@ -19,7 +19,7 @@ export async function GET(request, { params }) {
         ]);
         return NextResponse.json({
             site: editorSite(site),
-            business: { id: business.id, name: business.name, slug: business.slug, phone_number: business.phone_number || '' },
+            business: { id: business.id, name: business.name, slug: business.slug, phone_number: business.phone_number || '', whatsapp_display_number: business.whatsapp_display_number || '' },
             image_provider: IMAGE_PROVIDER,
             renderer,
         });

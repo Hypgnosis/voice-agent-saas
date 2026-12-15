@@ -1,21 +1,21 @@
 import { NextResponse } from 'next/server';
-import { adminDb, adminStorage } from '@/lib/firebase/admin';
+import { adminDb } from '@/lib/firebase/admin';
 import { GoogleGenAI } from '@google/genai';
 import { v4 as uuidv4 } from 'uuid';
 import { isInternalAgent, getInternalSystemPrompt, getInternalToolDeclarations } from '@/lib/tools/internalAgentTools';
 import { dispatchToolCall } from '@/lib/tools/calendarFunctions';
 import { decrypt, isEncrypted } from '@/lib/crypto/vault';
-import ffmpeg from 'fluent-ffmpeg';
-import ffmpegInstaller from '@ffmpeg-installer/ffmpeg';
-import { Readable, PassThrough } from 'stream';
+import { resolveWhatsAppToken, sendWhatsApp, sendWhatsAppText, uploadWhatsAppMedia, downloadWhatsAppMedia } from '@/lib/whatsapp/meta';
+import { pcmToWhatsAppAudio } from '@/lib/whatsapp/audio';
 import crypto from 'crypto';
 
-ffmpeg.setFfmpegPath(ffmpegInstaller.path);
-
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
-const META_VERIFY_TOKEN = process.env.META_VERIFY_TOKEN;
-const PLATFORM_META_ACCESS_TOKEN = process.env.META_ACCESS_TOKEN;
+// Per-customer conversation memory: whatsapp_threads/{businessId}_{customer}
+// keeps the last turns, so one customer's chat never leaks into another's.
+const THREAD_TURNS = 20;
+
 const PLATFORM_GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const META_APP_SECRET = process.env.META_APP_SECRET;
 const OPENCLAW_URL = process.env.OPENCLAW_URL || 'http://127.0.0.1:3000/api/v1/tasks';
@@ -57,28 +57,9 @@ function resolveGeminiKey(business) {
     return key || PLATFORM_GEMINI_API_KEY || '';
 }
 
-function resolveWhatsAppToken(business) {
-    let token = business?.integrations?.whatsapp_access_token || '';
-    if (token && isEncrypted(token)) {
-        try {
-            token = decrypt(token);
-        } catch (e) {
-            console.error('Failed to decrypt whatsapp_access_token for tenant, falling back to platform token:', e.message);
-            token = '';
-        }
-    }
-    return token || PLATFORM_META_ACCESS_TOKEN || '';
-}
-
 async function sendWhatsAppMessage(phoneNumberId, toNumber, text, accessToken) {
-    if (!accessToken) return;
-    const url = `https://graph.facebook.com/v18.0/${phoneNumberId}/messages`;
     try {
-        await fetch(url, {
-            method: 'POST',
-            headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ messaging_product: 'whatsapp', to: toNumber, type: 'text', text: { body: text } })
-        });
+        await sendWhatsAppText(phoneNumberId, toNumber, text, accessToken);
     } catch (e) {
         console.error("Failed to send WhatsApp message:", e);
     }
@@ -127,105 +108,31 @@ ${conversationHistory.map(msg => `${msg.role}: ${msg.parts[0].text}`).join('\n')
 // NEW VOICE PIPELINE (Gemini Native Audio)
 // ═══════════════════════════════════════════════════════════════════════════
 
-async function downloadWhatsAppMedia(mediaId, accessToken) {
-    if (!accessToken) throw new Error("No WhatsApp access token available for this tenant");
-
-    // 1. Get Media URL
-    const urlRes = await fetch(`https://graph.facebook.com/v18.0/${mediaId}`, {
-        headers: { 'Authorization': `Bearer ${accessToken}` }
-    });
-    const urlData = await urlRes.json();
-    if (!urlData.url) throw new Error("Could not retrieve media URL from Meta.");
-
-    // 2. Download Raw Audio
-    const mediaRes = await fetch(urlData.url, {
-        headers: { 'Authorization': `Bearer ${accessToken}` }
-    });
-
-    const arrayBuffer = await mediaRes.arrayBuffer();
-    return Buffer.from(arrayBuffer).toString('base64');
+// Voice replies: transcode Gemini's PCM to a WhatsApp voice note and upload it
+// straight to WhatsApp's media store (no Firebase Storage bucket needed).
+async function sendVoiceReply(pcmBuffer, phoneNumberId, customerPhone, accessToken) {
+    const audio = await pcmToWhatsAppAudio(pcmBuffer);
+    const mediaId = await uploadWhatsAppMedia(phoneNumberId, audio.buffer, audio.mimeType, audio.fileName, accessToken);
+    const result = await sendWhatsApp(phoneNumberId, customerPhone, { type: 'audio', audio: { id: mediaId } }, accessToken);
+    if (!result.ok) throw new Error(`Meta rejected the audio message: ${result.data?.error?.message || 'unknown error'}`);
 }
 
-async function uploadToFirebaseAndSend(audioBuffer, phoneNumberId, patientPhone, accessToken) {
+// Meta re-delivers a webhook when we answer slowly; remember each message id
+// once so a retry never produces a second reply.
+async function alreadyHandled(messageId) {
+    if (!messageId) return false;
     try {
-        if (!adminStorage) throw new Error("Firebase Admin Storage not initialized");
-        const bucketName = process.env.FIREBASE_STORAGE_BUCKET;
-        if (!bucketName) throw new Error("FIREBASE_STORAGE_BUCKET not set");
-
-        console.log("🛠️ Transcoding audio from WAV to MP3 in memory...");
-
-        const mp3Buffer = await new Promise((resolve, reject) => {
-            const inputStream = Readable.from(audioBuffer);
-            const outputStream = new PassThrough();
-            const chunks = [];
-
-            outputStream.on('data', (chunk) => chunks.push(chunk));
-
-            ffmpeg(inputStream)
-                // 1. Le decimos qué es: Audio Crudo PCM de 16-bits (s16le)
-                .inputFormat('s16le')
-                // 2. Le damos las medidas exactas que nos reveló tu log
-                .inputOptions([
-                    '-ar 24000', // Frecuencia: 24,000 Hz
-                    '-ac 1'      // Canales: 1 (Mono)
-                ])
-                // 3. Lo convertimos al MP3 que necesita Meta
-                .format('mp3')
-                .on('end', () => {
-                    console.log("✅ FFmpeg Process Finished!");
-                    resolve(Buffer.concat(chunks));
-                })
-                .on('error', (err) => {
-                    console.error("❌ FFmpeg Process Error:", err);
-                    reject(err);
-                })
-                .pipe(outputStream, { end: true });
-        });
-
-        console.log("✅ Transcoding complete. MP3 Buffer size:", mp3Buffer.length, "bytes");
-
-        // 3. AHORA subes el mp3Buffer a Firebase, asegurándote de usar su tamaño real
-        const bucket = adminStorage.bucket(bucketName);
-        const filename = `voice-replies/${uuidv4()}.mp3`;
-        const file = bucket.file(filename);
-
-        // Upload to Firebase Storage
-        await file.save(mp3Buffer, {
-            metadata: { contentType: 'audio/mpeg' },
-            public: false
-        });
-
-        // Generate signed URL (valid for 4 hours)
-        const [signedUrl] = await file.getSignedUrl({
-            action: 'read',
-            expires: Date.now() + 4 * 60 * 60 * 1000 // 4 hours from now
-        });
-
-        // Send via Meta Messages API
-        const url = `https://graph.facebook.com/v18.0/${phoneNumberId}/messages`;
-        const payload = {
-            messaging_product: 'whatsapp',
-            to: patientPhone,
-            type: 'audio',
-            audio: { link: signedUrl }
-        };
-
-        const res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        });
-
-        if (!res.ok) {
-            throw new Error(`Meta Audio Message failed: ${await res.text()}`);
-        }
+        await adminDb.collection('whatsapp_processed').doc(String(messageId)).create({ at: new Date().toISOString() });
+        return false;
     } catch (e) {
-        console.error("❌ Firebase Storage / Meta API Error:", e);
+        if (e?.code === 6) return true; // ALREADY_EXISTS
         throw e;
     }
 }
 
-
+function threadRef(businessId, customerPhone) {
+    return adminDb.collection('whatsapp_threads').doc(`${businessId}_${String(customerPhone).replace(/\D/g, '')}`);
+}
 
 // 1. META WEBHOOK VERIFICATION (GET)
 export async function GET(request) {
@@ -255,6 +162,7 @@ export async function GET(request) {
 
 // 2. INCOMING WHATSAPP MESSAGE (POST) — Multi-tenant via phone_number_id
 export async function POST(request) {
+    let claimedMessageId = null;
     try {
         // Read the raw bytes FIRST — signature verification must run over the
         // exact bytes Meta signed, before any JSON parsing.
@@ -301,14 +209,22 @@ export async function POST(request) {
             .get();
 
         if (bSnap.empty) {
+            // 200, not 404: Meta keeps retrying failed deliveries and can
+            // disable a webhook that errors too often.
             console.error(`❌ Unrecognized WhatsApp Number ID: ${phoneNumberId}`);
-            return NextResponse.json({ error: "Business not configured for this number." }, { status: 404 });
+            return NextResponse.json({ status: "unknown_number" }, { status: 200 });
         }
 
         const businessDoc = bSnap.docs[0];
         const business = businessDoc.data();
         const bid = businessDoc.id;
         const slug = business.slug;
+
+        if (await alreadyHandled(message.id)) {
+            console.log(`↩️ Duplicate delivery of ${message.id} ignored.`);
+            return NextResponse.json({ status: "duplicate" }, { status: 200 });
+        }
+        claimedMessageId = message.id;
 
         const accessToken = resolveWhatsAppToken(business);
         const geminiKey = resolveGeminiKey(business);
@@ -342,7 +258,7 @@ export async function POST(request) {
                 mimeType = message.type === "voice" ? message.voice.mime_type : message.audio.mime_type;
 
                 console.log(`🎙️ Audio/Voice message received (${mediaId}). Downloading...`);
-                base64Audio = await downloadWhatsAppMedia(mediaId, accessToken);
+                base64Audio = (await downloadWhatsAppMedia(mediaId, accessToken)).toString('base64');
                 console.log(`✅ Audio downloaded and encoded to base64.`);
                 userText = "[Voice note received]";
             } catch (err) {
@@ -352,20 +268,14 @@ export async function POST(request) {
             }
         }
 
-        // Fetch Conversation History for this specific patient
-        const logsSnap = await adminDb.collection('call_logs')
-            .where('business_id', '==', bid)
-            .where('channel', '==', 'whatsapp')
-            .orderBy('timestamp', 'desc')
-            .limit(10)
-            .get();
-
-        const history = [];
-        logsSnap.forEach(doc => {
-            const log = doc.data();
-            if (log.agent_text) history.unshift({ role: 'model', parts: [{ text: log.agent_text }] });
-            if (log.caller_text) history.unshift({ role: 'user', parts: [{ text: log.caller_text }] });
-        });
+        // Conversation history for THIS customer only. (It used to be the last
+        // 10 WhatsApp logs of the whole business, which mixed customers.)
+        const thread = threadRef(bid, patientPhone);
+        const threadSnap = await thread.get();
+        const pastTurns = threadSnap.exists ? (threadSnap.data().turns || []) : [];
+        const history = pastTurns
+            .filter((t) => t?.text)
+            .map((t) => ({ role: t.role === 'model' ? 'model' : 'user', parts: [{ text: t.text }] }));
 
         // Construir el payload dinámico para Gemini
         const userParts = [];
@@ -409,17 +319,27 @@ export async function POST(request) {
         const replyAudioBuffer = agentResult.audioBuffer;
 
         // Save to Firebase
+        const now = new Date().toISOString();
         await adminDb.collection('call_logs').add({
             id: uuidv4(),
             business_id: bid,
             business_slug: slug,
+            caller_phone: patientPhone,
             caller_text: userText, // If native audio, we don't have perfect caller_text initially. Gemini will respond mostly to audio.
             agent_text: cleanText || "[Audio reply]",
             language: "auto",
             channel: "whatsapp",
             incoming_type: isAudioIncoming ? "audio" : "text",
-            timestamp: new Date().toISOString()
+            timestamp: now
         });
+
+        // Remember this exchange for the customer's next message.
+        const newTurns = [
+            ...pastTurns,
+            { role: 'user', text: userText, at: now },
+            ...(cleanText ? [{ role: 'model', text: cleanText, at: now }] : []),
+        ].slice(-THREAD_TURNS);
+        await thread.set({ business_id: bid, customer: patientPhone, turns: newTurns, updated_at: now }, { merge: true });
 
         // Update call count
         await adminDb.collection('businesses').doc(bid).update({
@@ -430,7 +350,7 @@ export async function POST(request) {
         if (isAudioIncoming && replyAudioBuffer) {
             try {
                 console.log(`📤 Uploading and sending audio reply...`);
-                await uploadToFirebaseAndSend(replyAudioBuffer, phoneNumberId, patientPhone, accessToken);
+                await sendVoiceReply(replyAudioBuffer, phoneNumberId, patientPhone, accessToken);
             } catch (err) {
                 console.error("❌ Failed to upload/send audio, falling back to text:", err);
                 await sendWhatsAppMessage(phoneNumberId, patientPhone, cleanText || "Error processing voice note.", accessToken);
@@ -443,7 +363,11 @@ export async function POST(request) {
 
     } catch (e) {
         console.error("WhatsApp Webhook Error:", e);
-        return NextResponse.json({ status: "error", details: e.message }, { status: 500 });
+        // Let Meta's retry process this message again.
+        if (claimedMessageId) {
+            await adminDb.collection('whatsapp_processed').doc(String(claimedMessageId)).delete().catch(() => {});
+        }
+        return NextResponse.json({ status: "error" }, { status: 500 });
     }
 }
 

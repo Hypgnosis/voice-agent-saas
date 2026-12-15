@@ -2,7 +2,7 @@
 // (clinics, dentists, salons, studios). Pure render from site content;
 // empty fields hide their section, so nothing invented has to fill a gap.
 
-import { Phone, MapPin, Clock, Mail, Mic, ArrowRight } from 'lucide-react';
+import { Phone, MapPin, Clock, Mail, Mic, ArrowRight, MessageCircle } from 'lucide-react';
 import TalkWidget, { TalkButton } from '@/components/sites/TalkWidget';
 import { PALETTES, LABELS } from '@/lib/sites/schema';
 
@@ -32,7 +32,12 @@ function Section({ id, children, tone = 'bg' }) {
     );
 }
 
-export default function ClinicTemplate({ site, slug, preview = false }) {
+function waHref(number, text) {
+    const digits = String(number || '').replace(/\D/g, '');
+    return digits ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}` : null;
+}
+
+export default function ClinicTemplate({ site, slug, whatsapp = '', preview = false }) {
     const c = site.content || {};
     const p = PALETTES[site.palette] || PALETTES.sage;
     const lang = site.lang === 'es' ? 'es' : 'en';
@@ -42,8 +47,10 @@ export default function ClinicTemplate({ site, slug, preview = false }) {
     const agent = c.agent_name || t.assistant;
     const tel = telHref(c.phone);
     const maps = mapsHref(c.address);
+    // The business's AI agent on WhatsApp (number verified by the admin "Test connection").
+    const wa = waHref(whatsapp, t.whatsappText);
     const hasServices = c.services?.length > 0;
-    const hasVisit = c.address || c.phone || c.email || c.hours?.length;
+    const hasVisit = c.address || c.phone || c.email || c.hours?.length || whatsapp;
     const hasFaq = c.faqs?.length > 0;
     const hasAbout = c.about_body;
 
@@ -95,6 +102,11 @@ export default function ClinicTemplate({ site, slug, preview = false }) {
                             <TalkButton disabled={preview} className={btnPrimary} style={{ background: 'var(--accent)' }}>
                                 <Mic size={16} /> {c.cta_label || t.talk}
                             </TalkButton>
+                            {wa && (
+                                <a href={wa} target="_blank" rel="noopener noreferrer" className={btnGhost} style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--ink)' }}>
+                                    <MessageCircle size={16} style={{ color: '#1DA851' }} /> {t.whatsapp}
+                                </a>
+                            )}
                             {tel && (
                                 <a href={tel} className={btnGhost} style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--ink)' }}>
                                     <Phone size={16} /> {t.call}
@@ -192,6 +204,12 @@ export default function ClinicTemplate({ site, slug, preview = false }) {
                                 <div>
                                     <p className="flex items-center gap-2 text-sm !font-semibold mb-1.5" style={{ color: 'var(--accent)' }}><Phone size={16} /> {t.phone}</p>
                                     <a href={tel || undefined} className="text-sm">{c.phone}</a>
+                                </div>
+                            )}
+                            {wa && (
+                                <div>
+                                    <p className="flex items-center gap-2 text-sm !font-semibold mb-1.5" style={{ color: 'var(--accent)' }}><MessageCircle size={16} /> {t.whatsapp}</p>
+                                    <a href={wa} target="_blank" rel="noopener noreferrer" className="text-sm">{whatsapp}</a>
                                 </div>
                             )}
                             {c.email && (

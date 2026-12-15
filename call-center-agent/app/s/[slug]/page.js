@@ -23,5 +23,5 @@ export default async function TalkingSitePage({ params }) {
     const { slug } = await params;
     const found = await getPublishedSiteBySlug(slug);
     if (!found) notFound();
-    return <ClinicTemplate site={found.site} slug={found.business.slug} />;
+    return <ClinicTemplate site={found.site} slug={found.business.slug} whatsapp={found.business.whatsapp_display_number || ''} />;
 }

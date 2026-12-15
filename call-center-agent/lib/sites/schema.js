@@ -115,13 +115,13 @@ export const LABELS = {
         hours: 'Hours', address: 'Address', phone: 'Phone', email: 'Email', directions: 'Get directions',
         faqHeading: 'Questions, answered', talkTo: (n) => `Talk to ${n}`, close: 'Close',
         nudgeDefault: (n) => `Hi, I'm ${n}. Can I help you book a visit?`, dismiss: 'Dismiss',
-        assistant: 'Assistant', rights: 'All rights reserved.', voiceNote: 'Voice assistant. Your microphone is used only while you talk.',
+        assistant: 'Assistant', rights: 'All rights reserved.', whatsapp: 'WhatsApp', whatsappText: 'Hi! I found you through your website.', voiceNote: 'Voice assistant. Your microphone is used only while you talk.',
     },
     es: {
         services: 'Servicios', about: 'Nosotros', visit: 'Visítanos', faq: 'Preguntas', call: 'Llamar', talk: 'Habla con nosotros',
         hours: 'Horario', address: 'Dirección', phone: 'Teléfono', email: 'Correo', directions: 'Cómo llegar',
         faqHeading: 'Preguntas frecuentes', talkTo: (n) => `Habla con ${n}`, close: 'Cerrar',
         nudgeDefault: (n) => `Hola, soy ${n}. ¿Te ayudo a agendar una cita?`, dismiss: 'Descartar',
-        assistant: 'Asistente', rights: 'Todos los derechos reservados.', voiceNote: 'Asistente de voz. Tu micrófono solo se usa mientras hablas.',
+        assistant: 'Asistente', rights: 'Todos los derechos reservados.', whatsapp: 'WhatsApp', whatsappText: 'Hola, los encontré en su sitio web.', voiceNote: 'Asistente de voz. Tu micrófono solo se usa mientras hablas.',
     },
 };

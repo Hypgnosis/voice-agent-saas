@@ -439,7 +439,7 @@ export default function WebsiteBuilder({ params }) {
                     <div className="relative h-[80vh] lg:h-full rounded-xl overflow-hidden border border-border-clinical" style={siteVars(site.palette)}>
                         {hasContent ? (
                             <div className="h-full overflow-y-auto">
-                                <ClinicTemplate site={site} slug={business.slug} preview />
+                                <ClinicTemplate site={site} slug={business.slug} whatsapp={business.whatsapp_display_number || ''} preview />
                             </div>
                         ) : (
                             <div className="h-full flex flex-col items-center justify-center text-center p-8 bg-obsidian">

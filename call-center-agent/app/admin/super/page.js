@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { Users, Plus, Loader2, ExternalLink, AlertTriangle, CheckCircle2, X, MessageSquare, Clock, Phone, CalendarDays, KeyRound, Hash, Shield, ArrowLeft, LogOut } from 'lucide-react';
 import { auth } from '@/lib/firebase/client';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
+import WhatsAppConnectionPanel from '@/components/admin/WhatsAppConnectionPanel';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // ADMIN GATE — Firebase Auth + RBAC (replaces God Mode PIN)
@@ -680,6 +681,7 @@ function Dashboard({ currentUser }) {
                                         {selected.integrations?.has_whatsapp_token ? '✅ Token configured (encrypted) — enter a new value to replace. Leave blank to use platform default.' : 'Not configured — using platform default token.'}
                                     </p>
                                 </div>
+                                <WhatsAppConnectionPanel key={selected.id} businessId={selected.id} getToken={getToken} savedStatus={selected.whatsapp_status} />
                             </div>
 
                             {/* AI Credentials */}
