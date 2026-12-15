@@ -208,12 +208,20 @@ export default function ClientDashboard({ params }) {
                         </div>
                     </div>
                 </div>
-                <button
-                    onClick={handleSignOut}
-                    className="text-xs text-mercury/40 hover:text-red-400 transition-colors flex items-center gap-1.5"
-                >
-                    <LogOut size={12} /> Sign Out
-                </button>
+                <div className="flex items-center gap-4">
+                    <Link
+                        href={`/admin/${slug}/website`}
+                        className="text-xs text-archytech-violet bg-archytech-violet/10 border border-archytech-violet/20 hover:bg-archytech-violet/20 px-3 py-1.5 rounded-lg"
+                    >
+                        Website builder
+                    </Link>
+                    <button
+                        onClick={handleSignOut}
+                        className="text-xs text-mercury/40 hover:text-red-400 transition-colors flex items-center gap-1.5"
+                    >
+                        <LogOut size={12} /> Sign Out
+                    </button>
+                </div>
             </header>
 
             <div className="max-w-3xl mx-auto p-8 space-y-8">

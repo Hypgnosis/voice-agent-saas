@@ -22,6 +22,17 @@ export const MODEL_INFERENCE = 'gemini-1.5-flash-latest';
 export const MODEL_TTS = 'gemini-2.5-flash-preview-tts';
 
 /**
+ * Website builder: writes the site copy from the business's own website.
+ * Same text model the WhatsApp webhook runs on in production.
+ */
+export const MODEL_SITE_WRITER = 'gemini-2.5-flash';
+
+/**
+ * Website builder: generates the site's photos (Nano Banana 3).
+ */
+export const MODEL_SITE_IMAGE = 'gemini-nano-banana-3';
+
+/**
  * Validates that a model string is in our approved list.
  * Use this to guard against accidental model string injection.
  *
@@ -29,5 +40,5 @@ export const MODEL_TTS = 'gemini-2.5-flash-preview-tts';
  * @returns {boolean}
  */
 export function isApprovedModel(modelId) {
-    return [MODEL_INFERENCE, MODEL_TTS].includes(modelId);
+    return [MODEL_INFERENCE, MODEL_TTS, MODEL_SITE_WRITER, MODEL_SITE_IMAGE].includes(modelId);
 }
