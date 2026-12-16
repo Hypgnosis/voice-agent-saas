@@ -176,9 +176,25 @@ export async function POST(request) {
 
         const data = JSON.parse(rawBody);
 
-        // KILL SWITCH: Ignore Meta's read/delivered receipts
-        if (data.entry?.[0]?.changes?.[0]?.value?.statuses) {
-            console.log("Status update ignored.");
+        // Delivery receipts (sent / delivered / read / failed). Nothing to
+        // answer, but failures are the ONLY place Meta says why a message
+        // never arrived (payment, 24-hour window, blocked number...), so keep them.
+        const statuses = data.entry?.[0]?.changes?.[0]?.value?.statuses;
+        if (statuses) {
+            const statusPhoneId = data.entry?.[0]?.changes?.[0]?.value?.metadata?.phone_number_id || '';
+            for (const s of statuses) {
+                const errors = (s.errors || []).map((e) => ({ code: e.code ?? null, title: e.title || '', message: e.message || '', details: e.error_data?.details || '' }));
+                console.log(`WhatsApp status ${s.status} for ${s.recipient_id} (${s.id})${errors.length ? ` errors: ${JSON.stringify(errors)}` : ''}`);
+                if (s.status === 'failed') {
+                    await adminDb.collection('whatsapp_delivery_failures').add({
+                        message_id: s.id || '',
+                        recipient: s.recipient_id || '',
+                        phone_number_id: statusPhoneId,
+                        errors,
+                        at: new Date().toISOString(),
+                    }).catch((err) => console.error('Could not save delivery failure:', err.message));
+                }
+            }
             return new Response("OK", { status: 200 });
         }
 
