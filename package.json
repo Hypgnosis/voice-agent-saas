@@ -1,0 +1,11 @@
+{
+  "name": "call-center-agent-workspace",
+  "private": true,
+  "description": "Shortcut so `npm run dev` works from the repo root; the app itself lives in call-center-agent/.",
+  "scripts": {
+    "dev": "npm --prefix call-center-agent run dev",
+    "build": "npm --prefix call-center-agent run build",
+    "start": "npm --prefix call-center-agent run start",
+    "render-worker": "node call-center-agent/tools/flow-render-worker.mjs"
+  }
+}
