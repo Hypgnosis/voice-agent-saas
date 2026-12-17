@@ -7,7 +7,14 @@
 // sanitizer that guards every save.
 // ═══════════════════════════════════════════════════════════════════════════
 
-export const TEMPLATES = ['clinic'];
+// "depth": layered cut-out scene with scroll parallax (default for new sites).
+// "clinic": the classic one-page layout.
+export const TEMPLATES = ['depth', 'clinic'];
+export const DEFAULT_TEMPLATE = 'depth';
+
+export function sanitizeTemplate(t) {
+    return TEMPLATES.includes(t) ? t : DEFAULT_TEMPLATE;
+}
 
 export const PALETTES = {
     sage: { accent: '#2F6B4F', accentSoft: '#E4EFE8', ink: '#16211B', muted: '#5B6B61', bg: '#FBFAF7', surface: '#FFFFFF', line: '#E6E3DC' },
@@ -17,15 +24,30 @@ export const PALETTES = {
     slate: { accent: '#2B3440', accentSoft: '#E9ECEF', ink: '#14181D', muted: '#5D6670', bg: '#F9F9F8', surface: '#FFFFFF', line: '#E4E4E1' },
 };
 
+// Every photo a site can have. `cutout` slots are single objects rendered on
+// a flat green background and keyed out to a transparent image; `templates`
+// says which templates use the slot. Aspect ratios are ones Google Flow offers
+// (16:9, 4:3, 1:1 and portrait), so both renderers can make them.
 export const IMAGE_SLOTS = {
-    hero: { aspect: '16:9', label: 'Hero' },
-    about: { aspect: '4:3', label: 'About' },
-    // 4:3, not 3:2: Google Flow's renderer only offers 16:9, 4:3, 1:1 and portrait ratios.
-    services: { aspect: '4:3', label: 'Services' },
+    hero: { aspect: '16:9', label: 'Hero', templates: ['clinic'] },
+    scene: { aspect: '16:9', label: 'Background scene', templates: ['depth'] },
+    subject: { aspect: '1:1', label: 'Main object', cutout: true, templates: ['depth'] },
+    prop1: { aspect: '1:1', label: 'Floating object 1', cutout: true, templates: ['depth'] },
+    prop2: { aspect: '1:1', label: 'Floating object 2', cutout: true, templates: ['depth'] },
+    prop3: { aspect: '1:1', label: 'Floating object 3', cutout: true, templates: ['depth'] },
+    about: { aspect: '4:3', label: 'About', templates: ['clinic', 'depth'] },
+    services: { aspect: '4:3', label: 'Services', templates: ['clinic'] },
 };
+
+export function slotsFor(template) {
+    const t = sanitizeTemplate(template);
+    return Object.keys(IMAGE_SLOTS).filter((s) => IMAGE_SLOTS[s].templates.includes(t));
+}
 
 const LIMITS = {
     brand_name: 80, tagline: 140,
+    // Depth template: the giant word the main object stands in front of.
+    big_word: 14,
     hero_kicker: 60, hero_headline: 90, hero_lede: 280, cta_label: 40,
     services_heading: 80, services_intro: 280,
     about_heading: 80, about_body: 900,

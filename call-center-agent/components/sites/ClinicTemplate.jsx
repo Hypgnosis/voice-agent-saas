@@ -6,7 +6,7 @@ import { Phone, MapPin, Clock, Mail, Mic, ArrowRight, MessageCircle } from 'luci
 import TalkWidget, { TalkButton } from '@/components/sites/TalkWidget';
 import { PALETTES, LABELS } from '@/lib/sites/schema';
 
-function telHref(phone) {
+export function telHref(phone) {
     const digits = String(phone || '').replace(/[^\d+]/g, '');
     return digits ? `tel:${digits}` : null;
 }
@@ -32,12 +32,14 @@ function Section({ id, children, tone = 'bg' }) {
     );
 }
 
-function waHref(number, text) {
+export function waHref(number, text) {
     const digits = String(number || '').replace(/\D/g, '');
     return digits ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}` : null;
 }
 
-export default function ClinicTemplate({ site, slug, whatsapp = '', preview = false }) {
+// `hero` (optional) replaces the default hero section; the Depth template
+// passes its layered parallax hero and reuses everything else from here.
+export default function ClinicTemplate({ site, slug, whatsapp = '', preview = false, hero = null }) {
     const c = site.content || {};
     const p = PALETTES[site.palette] || PALETTES.sage;
     const lang = site.lang === 'es' ? 'es' : 'en';
@@ -60,7 +62,7 @@ export default function ClinicTemplate({ site, slug, whatsapp = '', preview = fa
     const h2 = 'text-3xl sm:text-4xl !font-semibold !tracking-tight leading-tight';
 
     return (
-        <div lang={lang} className={`${preview ? 'relative' : 'min-h-screen'} w-full overflow-x-hidden`} style={vars}>
+        <div lang={lang} className={`${preview ? 'relative' : 'min-h-screen'} w-full overflow-x-clip`} style={vars}>
             {/* Header */}
             <header className="sticky top-0 z-40 backdrop-blur-md border-b" style={{ background: `${p.bg}E6`, borderColor: 'var(--line)' }}>
                 <div className="max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
@@ -85,37 +87,39 @@ export default function ClinicTemplate({ site, slug, whatsapp = '', preview = fa
             </header>
 
             {/* Hero */}
-            <section id="top" className="relative overflow-hidden">
-                {images.hero && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={images.hero} alt="" className="absolute inset-0 w-full h-full object-cover" />
-                )}
-                {/* Phones: text sits on top of the photo, so wash it out evenly. Wider screens: fade from the text side only. */}
-                <div className="absolute inset-0 sm:hidden" style={{ background: images.hero ? `${p.bg}E0` : 'var(--accent-soft)' }} />
-                <div className="absolute inset-0 hidden sm:block" style={{ background: images.hero ? `linear-gradient(90deg, ${p.bg} 0%, ${p.bg}F2 34%, ${p.bg}99 58%, ${p.bg}00 100%)` : 'var(--accent-soft)' }} />
-                <div className="relative max-w-6xl mx-auto px-5 sm:px-8 py-24 sm:py-36">
-                    <div className="max-w-xl">
-                        {c.hero_kicker && <p className="text-xs uppercase tracking-[0.2em] !font-semibold mb-5" style={{ color: 'var(--accent)' }}>{c.hero_kicker}</p>}
-                        <h1 className="text-4xl sm:text-6xl !font-semibold !tracking-tight leading-[1.05]">{c.hero_headline || brand}</h1>
-                        {c.hero_lede && <p className="mt-6 text-lg leading-relaxed" style={{ color: 'var(--muted)' }}>{c.hero_lede}</p>}
-                        <div className="mt-9 flex flex-wrap gap-3">
-                            <TalkButton disabled={preview} className={btnPrimary} style={{ background: 'var(--accent)' }}>
-                                <Mic size={16} /> {c.cta_label || t.talk}
-                            </TalkButton>
-                            {wa && (
-                                <a href={wa} target="_blank" rel="noopener noreferrer" className={btnGhost} style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--ink)' }}>
-                                    <MessageCircle size={16} style={{ color: '#1DA851' }} /> {t.whatsapp}
-                                </a>
-                            )}
-                            {tel && (
-                                <a href={tel} className={btnGhost} style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--ink)' }}>
-                                    <Phone size={16} /> {t.call}
-                                </a>
-                            )}
+            {hero || (
+                <section id="top" className="relative overflow-hidden">
+                    {images.hero && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={images.hero} alt="" className="absolute inset-0 w-full h-full object-cover" />
+                    )}
+                    {/* Phones: text sits on top of the photo, so wash it out evenly. Wider screens: fade from the text side only. */}
+                    <div className="absolute inset-0 sm:hidden" style={{ background: images.hero ? `${p.bg}E0` : 'var(--accent-soft)' }} />
+                    <div className="absolute inset-0 hidden sm:block" style={{ background: images.hero ? `linear-gradient(90deg, ${p.bg} 0%, ${p.bg}F2 34%, ${p.bg}99 58%, ${p.bg}00 100%)` : 'var(--accent-soft)' }} />
+                    <div className="relative max-w-6xl mx-auto px-5 sm:px-8 py-24 sm:py-36">
+                        <div className="max-w-xl">
+                            {c.hero_kicker && <p className="text-xs uppercase tracking-[0.2em] !font-semibold mb-5" style={{ color: 'var(--accent)' }}>{c.hero_kicker}</p>}
+                            <h1 className="text-4xl sm:text-6xl !font-semibold !tracking-tight leading-[1.05]">{c.hero_headline || brand}</h1>
+                            {c.hero_lede && <p className="mt-6 text-lg leading-relaxed" style={{ color: 'var(--muted)' }}>{c.hero_lede}</p>}
+                            <div className="mt-9 flex flex-wrap gap-3">
+                                <TalkButton disabled={preview} className={btnPrimary} style={{ background: 'var(--accent)' }}>
+                                    <Mic size={16} /> {c.cta_label || t.talk}
+                                </TalkButton>
+                                {wa && (
+                                    <a href={wa} target="_blank" rel="noopener noreferrer" className={btnGhost} style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--ink)' }}>
+                                        <MessageCircle size={16} style={{ color: '#1DA851' }} /> {t.whatsapp}
+                                    </a>
+                                )}
+                                {tel && (
+                                    <a href={tel} className={btnGhost} style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--ink)' }}>
+                                        <Phone size={16} /> {t.call}
+                                    </a>
+                                )}
+                            </div>
                         </div>
                     </div>
-                </div>
-            </section>
+                </section>
+            )}
 
             {/* Services */}
             {hasServices && (

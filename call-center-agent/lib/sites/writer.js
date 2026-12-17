@@ -38,7 +38,13 @@ STYLE:
 - hours: one row per day range, copied from the sources.
 - agent_name: a friendly first name for the voice assistant (for example "Mia"). agent_nudge: one short line the assistant shows in a bubble to invite a visitor to talk, mentioning the main thing the business wants visitors to do.
 
-IMAGES: write one prompt per image slot (${Object.keys(IMAGE_SLOTS).join(', ')}) for a photo generator. Describe a realistic, well-lit editorial photograph of a place or scene that fits this type of business. No text, no logos, no signage, no recognizable faces, no claims that it shows this business's real premises. The hero image needs calm empty space on one side for a headline.
+big_word: ONE short, bold word (at most 10 letters, in the site's language) printed huge behind the main object, like a magazine cover. Use the brand name if it is one short word, otherwise the single word that best captures the business (for example SONRISA, FRESCO, CALMA, TECHO).
+
+IMAGES: write one prompt per image slot (${Object.keys(IMAGE_SLOTS).join(', ')}) for a photo generator. No text, no logos, no signage, no recognizable faces, and never claim an image shows this business's real premises.
+- hero, about, services: a realistic, well-lit editorial photograph of a place or scene that fits this type of business. The hero needs calm empty space on one side for a headline.
+- scene: a wide, soft, airy background for a layered "depth" website: an atmospheric place or sky that suits the business, slightly out of focus, with open space in the center where an object will stand. No people.
+- subject: ONE iconic physical object that represents the business (for a dentist a glass of water with mint, for a cafe a cup of coffee, for a roofer a clay roof tile). Describe only the object itself: material, color, shape. No people, no hands, no background.
+- prop1, prop2, prop3: three DIFFERENT small objects that float around the subject and belong to the same world (for a cafe: coffee beans, a cinnamon stick, a croissant). Describe only each object. Avoid bright neon-green objects.
 
 knowledge_summary: a plain-text fact sheet (services, hours, location, contact, policies, FAQs) for the voice assistant, using only facts from the sources.
 

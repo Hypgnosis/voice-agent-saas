@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import ClinicTemplate from '@/components/sites/ClinicTemplate';
+import SiteRenderer from '@/components/sites/SiteRenderer';
 import { getPublishedSiteBySlug } from '@/lib/sites/store';
 
 // Public "talking website" for a business. Only published sites render;
@@ -23,5 +23,5 @@ export default async function TalkingSitePage({ params }) {
     const { slug } = await params;
     const found = await getPublishedSiteBySlug(slug);
     if (!found) notFound();
-    return <ClinicTemplate site={found.site} slug={found.business.slug} whatsapp={found.business.whatsapp_display_number || ''} />;
+    return <SiteRenderer site={found.site} slug={found.business.slug} whatsapp={found.business.whatsapp_display_number || ''} />;
 }

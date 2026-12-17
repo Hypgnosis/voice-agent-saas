@@ -20,13 +20,24 @@ export const WORKER_HEARTBEAT = { collection: 'system', doc: 'flow_render_worker
 
 export const GUARDRAILS = ' Photorealistic editorial photograph. No text, no letters, no logos, no signage, no watermarks, no recognizable faces.';
 
+// Cut-out objects are rendered on flat chroma-key green and keyed out later
+// (see assets.js). Tested 2026-12-16: Nano Banana 3 keeps the green clean and
+// even green objects like mint survive the key.
+export const CUTOUT_SUFFIX = ' One single isolated object, centered, filling about 60 percent of the frame, nothing else in the picture. The entire background is a perfectly flat, uniform, solid pure chroma-key green (#00FF00): no gradient, no texture, no floor, no horizon, no shadow on the background, and no green tint or green reflections on the object. Studio product photography, soft even light, crisp clean edges, photorealistic. No text, no letters, no logos, no hands, no people.';
+
+export function renderPrompt(slot, prompt) {
+    const base = String(prompt).slice(0, 1500);
+    return IMAGE_SLOTS[slot]?.cutout ? `${base}${CUTOUT_SUFFIX}` : `${base}${GUARDRAILS}`;
+}
+
 export async function queueFlowRender(db, { businessId, slot, prompt, uid }) {
     const ref = db.collection(RENDER_JOBS).doc();
     await ref.set({
         business_id: businessId,
         slot,
         aspect_ratio: IMAGE_SLOTS[slot]?.aspect || '16:9',
-        prompt: `${String(prompt).slice(0, 1500)}${GUARDRAILS}`,
+        cutout: Boolean(IMAGE_SLOTS[slot]?.cutout),
+        prompt: renderPrompt(slot, prompt),
         status: 'queued',
         requested_by: uid || null,
         created_at: new Date().toISOString(),
@@ -50,7 +61,7 @@ export async function generateSiteImage({ ai, prompt, slot }) {
     const aspectRatio = IMAGE_SLOTS[slot]?.aspect || '16:9';
     const response = await withTransientRetry(() => ai.models.generateContent({
         model: MODEL_SITE_IMAGE,
-        contents: `${String(prompt).slice(0, 1500)}${GUARDRAILS}`,
+        contents: renderPrompt(slot, prompt),
         config: {
             responseModalities: ['IMAGE'],
             imageConfig: { aspectRatio, imageSize: '1K' },

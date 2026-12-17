@@ -53,7 +53,7 @@ export async function POST(request, { params }) {
 
         const ai = new GoogleGenAI({ apiKey });
         const image = await generateSiteImage({ ai, prompt, slot });
-        const url = await saveAsset(adminDb, business.id, image);
+        const url = await saveAsset(adminDb, business.id, image, { cutout: Boolean(IMAGE_SLOTS[slot].cutout) });
 
         // set(..., { merge: true }) merges map fields key by key, so photos
         // generated in parallel don't overwrite each other.

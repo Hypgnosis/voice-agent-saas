@@ -7,7 +7,7 @@
 
 import { adminDb } from '@/lib/firebase/admin';
 import { verifySession } from '@/lib/auth/verifySession';
-import { emptyContent } from '@/lib/sites/schema';
+import { emptyContent, DEFAULT_TEMPLATE } from '@/lib/sites/schema';
 
 // Daily per-business caps on paid AI calls.
 export const DAILY_LIMITS = { generations: 12, images: 40 };
@@ -32,7 +32,7 @@ export function newSite(business) {
     return {
         business_id: business.id,
         slug: business.slug,
-        template: 'clinic',
+        template: DEFAULT_TEMPLATE,
         palette: 'sage',
         lang: String(business.language || '').toLowerCase().startsWith('es') ? 'es' : 'en',
         content: emptyContent(),

@@ -142,16 +142,36 @@ async function webJpeg(file) {
     }
 }
 
-async function saveAsset(businessId, buffer) {
+// Cut-outs: key out the flat green background and soften the alpha edge by a
+// pixel (same chain as lib/sites/assets.js cutoutFilter), saved as WebP.
+function cutoutFilter(maxWidth) {
+    return `[0:v]scale='min(${maxWidth},iw)':-2,format=rgba,chromakey=0x00FF00:0.22:0.04,split[c][a];[a]alphaextract,erosion,gblur=sigma=0.7[m];[c][m]alphamerge`;
+}
+
+async function webCutout(file) {
+    const out = join(tmpdir(), `site-cutout-${randomUUID()}.webp`);
+    try {
+        for (const [width, q] of [[1400, 85], [1200, 75], [1000, 65]]) {
+            await run(ffmpegInstaller.path, ['-y', '-loglevel', 'error', '-i', file, '-filter_complex', cutoutFilter(width), '-frames:v', '1', '-c:v', 'libwebp', '-quality', String(q), '-pix_fmt', 'yuva420p', out]);
+            const buffer = readFileSync(out);
+            if (buffer.length <= MAX_ASSET_BYTES) return buffer;
+        }
+        throw new Error('Could not compress the cut-out enough.');
+    } finally {
+        if (existsSync(out)) unlinkSync(out);
+    }
+}
+
+async function saveAsset(businessId, buffer, cutout) {
     const id = randomUUID();
     await db.collection('site_assets').doc(id).set({
         business_id: businessId,
-        mime: 'image/jpeg',
+        mime: cutout ? 'image/webp' : 'image/jpeg',
         bytes: buffer.length,
         data: buffer,
         created_at: new Date().toISOString(),
     });
-    return `/api/sites/assets/${encodeURIComponent(businessId)}/${id}.jpg`;
+    return `/api/sites/assets/${encodeURIComponent(businessId)}/${id}.${cutout ? 'webp' : 'jpg'}`;
 }
 
 // ─── Job lifecycle ──────────────────────────────────────────────────────────
@@ -184,8 +204,8 @@ async function processJob(doc) {
     await finishOnSite(job, doc.id, { job: { status: 'working', error: '' } });
     try {
         const file = await renderInFlow(job);
-        const buffer = await webJpeg(file);
-        const url = await saveAsset(job.business_id, buffer);
+        const buffer = job.cutout ? await webCutout(file) : await webJpeg(file);
+        const url = await saveAsset(job.business_id, buffer, Boolean(job.cutout));
         await doc.ref.update({ status: 'done', url, finished_at: new Date().toISOString() });
         await finishOnSite(job, doc.id, { url, job: { status: 'done', error: '' } });
         log(`done ${doc.id} → ${url} (${Math.round(buffer.length / 1024)} KB)`);

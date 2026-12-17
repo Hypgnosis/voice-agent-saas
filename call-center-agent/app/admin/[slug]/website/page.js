@@ -4,9 +4,10 @@ import Link from 'next/link';
 import { ArrowLeft, Loader2, Sparkles, Globe, ImageIcon, AlertTriangle, CheckCircle2, ExternalLink, Plus, Trash2, RefreshCw, Save, X } from 'lucide-react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '@/lib/firebase/client';
-import ClinicTemplate, { siteVars } from '@/components/sites/ClinicTemplate';
+import { siteVars } from '@/components/sites/ClinicTemplate';
+import SiteRenderer from '@/components/sites/SiteRenderer';
 import TalkWidget from '@/components/sites/TalkWidget';
-import { PALETTES, IMAGE_SLOTS } from '@/lib/sites/schema';
+import { PALETTES, IMAGE_SLOTS, slotsFor } from '@/lib/sites/schema';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // WEBSITE BUILDER — generate, edit and publish the business's talking site
@@ -25,7 +26,7 @@ const LISTS = {
 
 const GROUPS = [
     ['Brand', [['brand_name', 'Business name'], ['tagline', 'Footer tagline']]],
-    ['Hero', [['hero_kicker', 'Small line above headline'], ['hero_headline', 'Headline'], ['hero_lede', 'Intro', true], ['cta_label', 'Button text']]],
+    ['Hero', [['big_word', 'Giant word (Depth style)'], ['hero_kicker', 'Small line above headline'], ['hero_headline', 'Headline'], ['hero_lede', 'Intro', true], ['cta_label', 'Button text']]],
     ['Services', [['services_heading', 'Heading'], ['services_intro', 'Intro', true]], 'services'],
     ['Why choose us', [], 'highlights'],
     ['About', [['about_heading', 'Heading'], ['about_body', 'Text', true]]],
@@ -128,7 +129,7 @@ export default function WebsiteBuilder({ params }) {
     const save = async (extra = {}) => {
         const data = await api(`/api/businesses/${business.id}/site`, {
             method: 'PUT',
-            body: JSON.stringify({ content: site.content, palette: site.palette, lang: site.lang, image_prompts: site.image_prompts, ...extra }),
+            body: JSON.stringify({ content: site.content, palette: site.palette, lang: site.lang, template: site.template, image_prompts: site.image_prompts, ...extra }),
         });
         setSite(data.site);
         setDirty(false);
@@ -191,7 +192,7 @@ export default function WebsiteBuilder({ params }) {
         try {
             const data = await api(`/api/businesses/${business.id}/site/generate`, {
                 method: 'POST',
-                body: JSON.stringify({ source_url: sourceUrl, notes, lang: site.lang }),
+                body: JSON.stringify({ source_url: sourceUrl, notes, lang: site.lang, template: site.template }),
             });
             setSite(data.site);
             setDirty(false);
@@ -319,7 +320,7 @@ export default function WebsiteBuilder({ params }) {
                             </p>
                         )}
                         <div className="space-y-4">
-                            {Object.entries(IMAGE_SLOTS).map(([slot, def]) => {
+                            {slotsFor(site.template).map((slot) => [slot, IMAGE_SLOTS[slot]]).map(([slot, def]) => {
                                 const job = site.image_jobs?.[slot];
                                 const rendering = photoState[slot] === 'working' || job?.status === 'queued' || job?.status === 'working';
                                 return (
@@ -332,7 +333,7 @@ export default function WebsiteBuilder({ params }) {
                                     </div>
                                     <div className="flex-1 min-w-0">
                                         <div className="flex items-center justify-between mb-1">
-                                            <span className={LC + ' !mb-0'}>{def.label} · {def.aspect}</span>
+                                            <span className={LC + ' !mb-0'}>{def.label} · {def.cutout ? 'cut-out' : def.aspect}</span>
                                             <button
                                                 onClick={() => makePhoto(slot, site.image_prompts?.[slot])}
                                                 disabled={rendering || !site.image_prompts?.[slot]}
@@ -359,6 +360,19 @@ export default function WebsiteBuilder({ params }) {
                     </section>
 
                     <section className={CARD}>
+                        <h2 className={H}>Style</h2>
+                        <div className="grid grid-cols-2 gap-2 mb-5">
+                            {[['depth', 'Depth', 'Layered 3D-look hero that moves as you scroll'], ['clinic', 'Classic', 'Clean one-page layout with a photo hero']].map(([id, name, desc]) => (
+                                <button
+                                    key={id}
+                                    onClick={() => { setSite((s) => ({ ...s, template: id })); setDirty(true); }}
+                                    className={`text-left rounded-lg border p-3 ${site.template === id ? 'border-archytech-violet bg-archytech-violet/10' : 'border-border-clinical hover:bg-white/5'}`}
+                                >
+                                    <span className="block text-sm !font-semibold">{name}</span>
+                                    <span className="block text-[11px] text-mercury/50 mt-0.5">{desc}</span>
+                                </button>
+                            ))}
+                        </div>
                         <h2 className={H}>Colors</h2>
                         <div className="flex flex-wrap gap-2">
                             {Object.entries(PALETTES).map(([name, p]) => (
@@ -439,7 +453,7 @@ export default function WebsiteBuilder({ params }) {
                     <div className="relative h-[80vh] lg:h-full rounded-xl overflow-hidden border border-border-clinical" style={siteVars(site.palette)}>
                         {hasContent ? (
                             <div className="h-full overflow-y-auto">
-                                <ClinicTemplate site={site} slug={business.slug} whatsapp={business.whatsapp_display_number || ''} preview />
+                                <SiteRenderer site={site} slug={business.slug} whatsapp={business.whatsapp_display_number || ''} preview />
                             </div>
                         ) : (
                             <div className="h-full flex flex-col items-center justify-center text-center p-8 bg-obsidian">

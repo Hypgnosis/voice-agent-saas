@@ -3,7 +3,7 @@
 import { NextResponse } from 'next/server';
 import { handleAuthError } from '@/lib/auth/verifySession';
 import { requireSiteAccess, getSite, saveSite, editorSite } from '@/lib/sites/store';
-import { sanitizeContent, sanitizePalette, sanitizeLang, IMAGE_SLOTS } from '@/lib/sites/schema';
+import { sanitizeContent, sanitizePalette, sanitizeLang, sanitizeTemplate, IMAGE_SLOTS } from '@/lib/sites/schema';
 import { IMAGE_PROVIDER, renderWorkerStatus } from '@/lib/sites/images';
 import { adminDb } from '@/lib/firebase/admin';
 
@@ -37,6 +37,7 @@ export async function PUT(request, { params }) {
         if (body.content !== undefined) patch.content = sanitizeContent(body.content);
         if (body.palette !== undefined) patch.palette = sanitizePalette(body.palette);
         if (body.lang !== undefined) patch.lang = sanitizeLang(body.lang);
+        if (body.template !== undefined) patch.template = sanitizeTemplate(body.template);
         if (body.published !== undefined) patch.published = body.published === true;
         if (body.image_prompts && typeof body.image_prompts === 'object') {
             patch.image_prompts = Object.fromEntries(Object.keys(IMAGE_SLOTS).map((s) => [s, String(body.image_prompts[s] || '').slice(0, 1200)]));

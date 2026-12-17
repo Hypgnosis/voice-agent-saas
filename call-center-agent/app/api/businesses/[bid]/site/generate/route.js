@@ -8,7 +8,7 @@ import { handleAuthError } from '@/lib/auth/verifySession';
 import { requireSiteAccess, getSite, saveSite, consumeQuota, editorSite } from '@/lib/sites/store';
 import { researchBusinessSite, ResearchError } from '@/lib/sites/research';
 import { writeSiteContent } from '@/lib/sites/writer';
-import { sanitizeLang, IMAGE_SLOTS } from '@/lib/sites/schema';
+import { sanitizeLang, sanitizeTemplate, slotsFor } from '@/lib/sites/schema';
 import { resolveGeminiKey } from '@/lib/ai/geminiKey';
 import { adminDb } from '@/lib/firebase/admin';
 
@@ -30,6 +30,7 @@ export async function POST(request, { params }) {
         const notes = String(body.notes || '').slice(0, 1500);
         const current = await getSite(business);
         const lang = sanitizeLang(body.lang || current.lang || business.language);
+        const template = sanitizeTemplate(body.template || current.template);
 
         if (!sourceUrl && !business.knowledge_base && !business.description) {
             return NextResponse.json({ error: 'Add the business website, or fill in the agent description first.' }, { status: 400 });
@@ -56,7 +57,7 @@ export async function POST(request, { params }) {
         await saveSite(business.id, {
             business_id: business.id,
             slug: business.slug,
-            template: 'clinic',
+            template,
             lang,
             content: result.content,
             palette: result.palette,
@@ -79,7 +80,7 @@ export async function POST(request, { params }) {
         const site = await getSite(business);
         return NextResponse.json({
             site: editorSite(site),
-            image_slots: Object.keys(IMAGE_SLOTS),
+            image_slots: slotsFor(template),
             knowledge_base_filled: knowledgeBaseFilled,
             pages_read: source?.pages || [],
         });
