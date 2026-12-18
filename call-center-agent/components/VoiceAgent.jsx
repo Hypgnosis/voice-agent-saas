@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Mic, PhoneOff, Volume2, VolumeX } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import Orb from '@/components/brand/Orb';
@@ -147,22 +147,37 @@ export default function VoiceAgent({ slug = 'yo-te-cuido', parentInstructions = 
         currentAgentTextRef.current = ''; // Reset for next turn
     };
 
-    useEffect(() => {
-        // Fetch config once on mount
-        const fetchConfig = async () => {
-            try {
-                const res = await fetch(`/api/agent/${slug}/config`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ mode: 'customer', parent_app_instructions: parentInstructions })
-                });
-                const data = await res.json();
-                setConfig(data);
-            } catch (e) {
-                console.error("Failed to load agent config", e);
+    // The config carries a single-use Live token that must be used within 60 s
+    // of being minted. The copy fetched on mount gives the name and language
+    // for the header; pressing the mic gets a fresh token whenever that copy
+    // is missing, failed, already used, or close to expiring.
+    const configRef = useRef({ data: null, at: 0, used: false });
+    const connectingRef = useRef(false);
+    const [connecting, setConnecting] = useState(false);
+
+    const loadConfig = useCallback(async () => {
+        let data;
+        try {
+            const res = await fetch(`/api/agent/${slug}/config`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mode: 'customer', parent_app_instructions: parentInstructions })
+            });
+            data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.ephemeral_token) {
+                data = { ...data, error: data.error || `Request failed (${res.status})`, status: res.status };
             }
-        };
-        fetchConfig();
+        } catch (e) {
+            console.error("Failed to load agent config", e);
+            data = { error: 'Network error', status: 0 };
+        }
+        configRef.current = { data, at: Date.now(), used: false };
+        setConfig(data);
+        return data;
+    }, [slug, parentInstructions]);
+
+    useEffect(() => {
+        loadConfig();
 
         // Unmount: release the mic, socket and timers (no state updates needed).
         return () => {
@@ -172,10 +187,16 @@ export default function VoiceAgent({ slug = 'yo-te-cuido', parentInstructions = 
             clearInterval(timerRef.current);
             cancelAnimationFrame(rafRef.current);
         };
-    }, [slug, parentInstructions]);
+    }, [loadConfig]);
 
     const addMessage = (role, text) => {
         setMessages(prev => [...prev, { id: uuidv4(), role, text, time: new Date() }]);
+    };
+
+    const configProblem = (cfg) => {
+        if (cfg.status === 404) return 'This assistant is not available right now';
+        if (cfg.status === 429) return 'Too many attempts. Try again in a minute';
+        return "Couldn't connect. Tap to try again";
     };
 
     const toggleAgent = async (kickoffText) => {
@@ -183,13 +204,20 @@ export default function VoiceAgent({ slug = 'yo-te-cuido', parentInstructions = 
             stopAgent();
             return;
         }
-
-        kickoffTextRef.current = kickoffText || 'Hello! Begin.';
-
-        if (!config || config.error) {
-            setStatus('Config Error');
-            return;
+        if (connectingRef.current) return;
+        connectingRef.current = true;
+        setConnecting(true);
+        try {
+            await startSession(kickoffText);
+        } finally {
+            connectingRef.current = false;
+            setConnecting(false);
         }
+    };
+
+    const startSession = async (kickoffText) => {
+        kickoffTextRef.current = kickoffText || 'Hello! Begin.';
+        setStatus('Connecting...');
 
         // Initialize Audio Contexts immediately on user gesture
         if (!outputAudioCtxRef.current) {
@@ -207,6 +235,18 @@ export default function VoiceAgent({ slug = 'yo-te-cuido', parentInstructions = 
         await outputAudioCtxRef.current.resume();
         await audioCtxRef.current.resume();
         setMuted(false);
+
+        let cfg = configRef.current;
+        if (!cfg.data || cfg.data.error || cfg.used || Date.now() - cfg.at > 45000) {
+            await loadConfig();
+            cfg = configRef.current;
+        }
+        if (cfg.data.error) {
+            setStatus(configProblem(cfg.data));
+            return;
+        }
+        configRef.current.used = true;
+        const session = cfg.data;
 
         try {
             streamRef.current = await navigator.mediaDevices.getUserMedia({
@@ -226,8 +266,6 @@ export default function VoiceAgent({ slug = 'yo-te-cuido', parentInstructions = 
         src.connect(processorRef.current);
         processorRef.current.connect(audioCtxRef.current.destination);
 
-        setStatus('Connecting...');
-
         // Uses a short-lived, single-use ephemeral token minted server-side —
         // the browser never sees the master Gemini API key. Per the official
         // @google/genai SDK's own Live-connect logic (node_modules/@google/genai
@@ -239,7 +277,7 @@ export default function VoiceAgent({ slug = 'yo-te-cuido', parentInstructions = 
         // "API key not valid"; using access_token against plain
         // BidiGenerateContent 401s as "unregistered caller" — both RPC name
         // and param must change together.
-        const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=${config.ephemeral_token}`;
+        const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=${session.ephemeral_token}`;
         console.log('[SovereignAgent] Connecting WebSocket...');
         const socket = new WebSocket(wsUrl);
         wsRef.current = socket;
@@ -298,7 +336,7 @@ export default function VoiceAgent({ slug = 'yo-te-cuido', parentInstructions = 
             // need (and never receive) the raw system prompt on the client.
             const setupMsg = {
                 setup: {
-                    model: config.model,
+                    model: session.model,
                     outputAudioTranscription: {},
                     inputAudioTranscription: {}
                 }
@@ -427,17 +465,18 @@ export default function VoiceAgent({ slug = 'yo-te-cuido', parentInstructions = 
 
         socket.onerror = (err) => {
             console.error('[SovereignAgent] WebSocket error:', err);
-            setStatus('Connection Error');
         };
         socket.onclose = (event) => {
             console.log('[SovereignAgent] WebSocket closed:', event.code, event.reason);
+            const neverStarted = !setupCompleteRef.current;
             setupCompleteRef.current = false;
-            // Only clear the ref / stop the agent if this closing socket is
-            // still the active one — a late close from a superseded attempt
-            // shouldn't tear down a newer, already-connected session.
+            // Only tear down if this closing socket is still the active one; a
+            // late close from a superseded attempt must not end a newer session.
+            // (stopAgent clears wsRef first, so ending a call ourselves skips this.)
             if (wsRef.current === socket) {
                 wsRef.current = null;
-                if (active) stopAgent();
+                stopAgent();
+                if (neverStarted) setStatus("Couldn't connect. Tap to try again");
             }
         };
     };
@@ -522,7 +561,7 @@ export default function VoiceAgent({ slug = 'yo-te-cuido', parentInstructions = 
 
     const examples = EXAMPLE_PROMPTS[isSpanish ? 'es' : 'en'];
     const talking = messages.length > 0;
-    const statusTone = active ? 'bg-ok' : /error|denied/i.test(status) ? 'bg-bad' : 'bg-ink-mute';
+    const statusTone = active ? 'bg-ok' : /error|denied|couldn|not available|too many/i.test(status) ? 'bg-bad' : connecting ? 'bg-warn' : 'bg-ink-mute';
 
     return (
         <div className="relative flex h-[100svh] flex-col overflow-hidden bg-canvas text-ink">
@@ -600,6 +639,7 @@ export default function VoiceAgent({ slug = 'yo-te-cuido', parentInstructions = 
             <footer className="relative z-10 flex flex-col items-center justify-center gap-2 border-t border-line px-4 py-4">
                 <button
                     onClick={() => toggleAgent()}
+                    disabled={connecting}
                     aria-label={active ? 'End conversation' : 'Start talking'}
                     className={`relative grid place-items-center rounded-full transition-[transform,background-color,width,height] duration-300 active:scale-95 ${
                         active
@@ -607,9 +647,9 @@ export default function VoiceAgent({ slug = 'yo-te-cuido', parentInstructions = 
                             : 'h-16 w-16 bg-[linear-gradient(180deg,#8f6dff,#6c4ef2)] text-white shadow-[inset_0_1px_0_rgba(255,255,255,.25),0_14px_30px_-12px_rgba(76,44,190,.9)] hover:scale-105'
                     }`}
                 >
-                    {active ? <PhoneOff size={18} /> : <Mic size={26} />}
+                    {active ? <PhoneOff size={18} /> : connecting ? <span className="h-6 w-6 animate-spin rounded-full border-2 border-white/30 border-t-white" /> : <Mic size={26} />}
                 </button>
-                <span className="text-[11px] text-ink-mute">{active ? (isSpanish ? 'Toque para terminar' : 'Tap to end') : isSpanish ? 'Toque para hablar' : 'Tap to talk'}</span>
+                <span className="text-[11px] text-ink-mute">{active ? (isSpanish ? 'Toque para terminar' : 'Tap to end') : connecting ? (isSpanish ? 'Conectando…' : 'Connecting…') : isSpanish ? 'Toque para hablar' : 'Tap to talk'}</span>
             </footer>
         </div>
     );
