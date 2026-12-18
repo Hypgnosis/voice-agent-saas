@@ -4,6 +4,7 @@
 
 import { Phone, MapPin, Clock, Mail, Mic, ArrowRight, MessageCircle } from 'lucide-react';
 import TalkWidget, { TalkButton } from '@/components/sites/TalkWidget';
+import { Reveal, Kinetic, CountUp } from '@/components/sites/Motion';
 import { PALETTES, LABELS } from '@/lib/sites/schema';
 
 export function telHref(phone) {
@@ -32,6 +33,20 @@ function Section({ id, children, tone = 'bg' }) {
     );
 }
 
+// With `motion` (Depth sites) headings assemble word by word and blocks ease
+// in as they arrive; without it everything renders plainly (Classic).
+function Heading({ motion, text, className }) {
+    return motion ? <Kinetic as="h2" text={text} className={className} /> : <h2 className={className}>{text}</h2>;
+}
+
+function In({ motion, delay = 0, as = 'div', className, style, children }) {
+    if (!motion) {
+        const Tag = as;
+        return <Tag className={className} style={style}>{children}</Tag>;
+    }
+    return <Reveal as={as} delay={delay} className={className} style={style}>{children}</Reveal>;
+}
+
 export function waHref(number, text) {
     const digits = String(number || '').replace(/\D/g, '');
     return digits ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}` : null;
@@ -39,7 +54,7 @@ export function waHref(number, text) {
 
 // `hero` (optional) replaces the default hero section; the Depth template
 // passes its layered parallax hero and reuses everything else from here.
-export default function ClinicTemplate({ site, slug, whatsapp = '', preview = false, hero = null }) {
+export default function ClinicTemplate({ site, slug, whatsapp = '', preview = false, hero = null, motion = false }) {
     const c = site.content || {};
     const p = PALETTES[site.palette] || PALETTES.sage;
     const lang = site.lang === 'es' ? 'es' : 'en';
@@ -126,7 +141,7 @@ export default function ClinicTemplate({ site, slug, whatsapp = '', preview = fa
                 <Section id="services" tone="surface">
                     <div className="grid lg:grid-cols-[1fr_1.4fr] gap-12 items-start">
                         <div className="lg:sticky lg:top-28">
-                            <h2 className={h2}>{c.services_heading || t.services}</h2>
+                            <Heading motion={motion} className={h2} text={c.services_heading || t.services} />
                             {c.services_intro && <p className="mt-4 text-base leading-relaxed" style={{ color: 'var(--muted)' }}>{c.services_intro}</p>}
                             {images.services && (
                                 // eslint-disable-next-line @next/next/no-img-element
@@ -135,11 +150,11 @@ export default function ClinicTemplate({ site, slug, whatsapp = '', preview = fa
                         </div>
                         <ul className="grid sm:grid-cols-2 gap-4">
                             {c.services.map((s, i) => (
-                                <li key={i} className="rounded-2xl p-6 border" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
+                                <In motion={motion} as="li" delay={(i % 2) * 90 + Math.floor(i / 2) * 60} key={i} className="rounded-2xl p-6 border" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
                                     <span className="inline-flex w-9 h-9 rounded-full items-center justify-center text-sm !font-semibold mb-4" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>{String(i + 1).padStart(2, '0')}</span>
                                     <h3 className="text-lg !font-semibold !tracking-tight">{s.name}</h3>
                                     {s.description && <p className="mt-2 text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>{s.description}</p>}
-                                </li>
+                                </In>
                             ))}
                         </ul>
                     </div>
@@ -151,10 +166,12 @@ export default function ClinicTemplate({ site, slug, whatsapp = '', preview = fa
                 <Section id="why">
                     <div className="grid md:grid-cols-3 gap-8">
                         {c.highlights.map((h, i) => (
-                            <div key={i} className="border-t pt-6" style={{ borderColor: 'var(--accent)' }}>
-                                <h3 className="text-xl !font-semibold !tracking-tight">{h.title}</h3>
+                            <In motion={motion} delay={i * 120} key={i} className="border-t pt-6" style={{ borderColor: 'var(--accent)' }}>
+                                {motion && /\d/.test(h.title || '')
+                                    ? <CountUp as="h3" text={h.title} className="text-xl !font-semibold !tracking-tight" />
+                                    : <h3 className="text-xl !font-semibold !tracking-tight">{h.title}</h3>}
                                 {h.body && <p className="mt-3 text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>{h.body}</p>}
-                            </div>
+                            </In>
                         ))}
                     </div>
                 </Section>
@@ -166,10 +183,10 @@ export default function ClinicTemplate({ site, slug, whatsapp = '', preview = fa
                     <div className="grid md:grid-cols-2 gap-12 items-center">
                         {images.about && (
                             // eslint-disable-next-line @next/next/no-img-element
-                            <img src={images.about} alt="" className="w-full aspect-[4/3] object-cover rounded-2xl" />
+                            <In motion={motion}><img src={images.about} alt="" className="w-full aspect-[4/3] object-cover rounded-2xl" /></In>
                         )}
                         <div className={images.about ? '' : 'md:col-span-2 max-w-3xl'}>
-                            <h2 className={h2}>{c.about_heading || t.about}</h2>
+                            <Heading motion={motion} className={h2} text={c.about_heading || t.about} />
                             {c.about_body.split(/\n+/).map((para, i) => (
                                 <p key={i} className="mt-5 text-base leading-relaxed" style={{ color: 'var(--muted)' }}>{para}</p>
                             ))}
@@ -181,7 +198,7 @@ export default function ClinicTemplate({ site, slug, whatsapp = '', preview = fa
             {/* Visit */}
             {hasVisit && (
                 <Section id="visit">
-                    <h2 className={h2}>{c.visit_heading || t.visit}</h2>
+                    <Heading motion={motion} className={h2} text={c.visit_heading || t.visit} />
                     <div className={`mt-10 grid gap-6 ${c.hours?.length ? 'md:grid-cols-2' : 'max-w-xl'}`}>
                         {c.hours?.length > 0 && (
                             <div className="rounded-2xl p-7 border" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
@@ -230,7 +247,7 @@ export default function ClinicTemplate({ site, slug, whatsapp = '', preview = fa
             {/* FAQ */}
             {hasFaq && (
                 <Section id="faq" tone="surface">
-                    <h2 className={h2}>{t.faqHeading}</h2>
+                    <Heading motion={motion} className={h2} text={t.faqHeading} />
                     <div className="mt-10 max-w-3xl divide-y border-y" style={{ borderColor: 'var(--line)' }}>
                         {c.faqs.map((f, i) => (
                             <details key={i} className="group py-5" style={{ borderColor: 'var(--line)' }}>

@@ -22,5 +22,5 @@ export default function SiteRenderer({ site, slug, whatsapp = '', preview = fals
             palette={PALETTES[site.palette] || PALETTES.sage}
         />
     );
-    return <ClinicTemplate site={site} slug={slug} whatsapp={whatsapp} preview={preview} hero={hero} />;
+    return <ClinicTemplate site={site} slug={slug} whatsapp={whatsapp} preview={preview} hero={hero} motion />;
 }
