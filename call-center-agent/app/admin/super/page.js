@@ -1,14 +1,20 @@
 'use client';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
-import { Users, Plus, Loader2, ExternalLink, AlertTriangle, CheckCircle2, X, MessageSquare, Clock, Phone, CalendarDays, KeyRound, Hash, Shield, ArrowLeft, LogOut } from 'lucide-react';
+import {
+    Plus, Loader2, AlertTriangle, MessageSquare, Phone, CalendarDays, KeyRound, Hash, LayoutGrid, Inbox,
+    Search, Bot, Radio, MessagesSquare, Sparkles, ArrowRight, Mail, Building2, Globe,
+} from 'lucide-react';
 import { auth } from '@/lib/firebase/client';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import WhatsAppConnectionPanel from '@/components/admin/WhatsAppConnectionPanel';
+import AppShell, { NavItem } from '@/components/app/AppShell';
+import AgentOverview from '@/components/app/AgentOverview';
+import Conversations from '@/components/app/Conversations';
+import { EmptyState, Field, GateScreen, IconInput, SaveBar, Section, SecretStatus, StatusPill, Tabs, TIMEZONES, useToast, timeAgo } from '@/components/app/ui';
 
 // ═══════════════════════════════════════════════════════════════════════════
-// ADMIN GATE — Firebase Auth + RBAC (replaces God Mode PIN)
+// ADMIN GATE — Firebase Auth + RBAC
 // ═══════════════════════════════════════════════════════════════════════════
 function AdminGate({ onAuthenticated }) {
     const [checking, setChecking] = useState(true);
@@ -21,22 +27,14 @@ function AdminGate({ onAuthenticated }) {
                 setChecking(false);
                 return;
             }
-
             try {
                 const idToken = await user.getIdToken();
                 const res = await fetch('/api/auth/verify-master', {
                     method: 'POST',
-                    headers: {
-                        'Authorization': `Bearer ${idToken}`,
-                        'Content-Type': 'application/json',
-                    },
+                    headers: { 'Authorization': `Bearer ${idToken}`, 'Content-Type': 'application/json' },
                 });
-
-                if (res.ok) {
-                    onAuthenticated(user, idToken);
-                } else {
-                    setDenied(true);
-                }
+                if (res.ok) onAuthenticated(user, idToken);
+                else setDenied(true);
             } catch {
                 setDenied(true);
             }
@@ -45,51 +43,10 @@ function AdminGate({ onAuthenticated }) {
         return () => unsubscribe();
     }, [onAuthenticated]);
 
-    if (checking) {
-        return (
-            <main className="min-h-screen bg-obsidian text-mercury font-sans flex items-center justify-center">
-                <div className="text-center space-y-4">
-                    <Loader2 size={24} className="animate-spin text-archytech-violet mx-auto" />
-                    <p className="text-sm text-mercury/40">Verifying administrator credentials...</p>
-                </div>
-            </main>
-        );
-    }
-
-    if (denied) {
-        return (
-            <main className="min-h-screen bg-obsidian text-mercury font-sans flex items-center justify-center relative">
-                <div className="fixed top-6 left-6 z-20">
-                    <Link href="/" className="back-btn">
-                        <ArrowLeft size={16} />
-                        Back to Home
-                    </Link>
-                </div>
-                <div className="text-center space-y-6">
-                    <div className="w-16 h-16 rounded-2xl bg-red-500/10 flex items-center justify-center text-red-400 mx-auto border border-red-500/20">
-                        <Shield size={28} />
-                    </div>
-                    <div>
-                        <h1 className="text-xl font-bold mb-2">Access Denied</h1>
-                        <p className="text-sm text-mercury/40 max-w-sm">You must be signed in with an administrator account to access this panel.</p>
-                    </div>
-                    <Link href="/portal" className="inline-flex items-center gap-2 bg-archytech-violet/10 text-archytech-violet px-6 py-3 rounded-xl text-sm font-semibold border border-archytech-violet/20 hover:bg-archytech-violet/20 transition-colors">
-                        Sign In
-                    </Link>
-                </div>
-            </main>
-        );
-    }
-
+    if (checking) return <GateScreen state="checking" />;
+    if (denied) return <GateScreen state="denied" title="Administrators only" body="Sign in with an administrator account to open the command center." />;
     return null;
 }
-
-
-// ═══════════════════════════════════════════════════════════════════════════
-// STYLE CONSTANTS
-// ═══════════════════════════════════════════════════════════════════════════
-const IC = "w-full bg-obsidian border border-border-clinical rounded-lg px-3 py-2.5 text-sm text-mercury focus:border-archytech-violet/50 focus:outline-none transition-colors placeholder:text-mercury/20";
-const LC = "block text-xs text-mercury/50 mb-1.5 font-medium uppercase tracking-wider";
 
 const EMPTY_AGENT = {
     name: '',
@@ -110,135 +67,123 @@ const EMPTY_AGENT = {
     gemini_api_key: '',
 };
 
+const TABS = [
+    { id: 'overview', label: 'Overview', icon: LayoutGrid },
+    { id: 'agent', label: 'Agent', icon: Bot },
+    { id: 'channels', label: 'Channels', icon: Radio },
+    { id: 'keys', label: 'Keys', icon: KeyRound },
+    { id: 'conversations', label: 'Conversations', icon: MessagesSquare },
+];
 
 export default function SuperAdminPage() {
     const [authenticated, setAuthenticated] = useState(false);
     const [currentUser, setCurrentUser] = useState(null);
-
-    const handleAuthenticated = useCallback((user, _token) => {
+    const handleAuthenticated = useCallback((user) => {
         setCurrentUser(user);
         setAuthenticated(true);
     }, []);
-
-    if (!authenticated) {
-        return <AdminGate onAuthenticated={handleAuthenticated} />;
-    }
-
+    if (!authenticated) return <AdminGate onAuthenticated={handleAuthenticated} />;
     return <Dashboard currentUser={currentUser} />;
 }
 
+const generateSlug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
-// ═══════════════════════════════════════════════════════════════════════════
-// FULL DASHBOARD (behind Firebase Auth + admin role)
-// ═══════════════════════════════════════════════════════════════════════════
 function Dashboard({ currentUser }) {
     const [businesses, setBusinesses] = useState([]);
     const [selected, setSelected] = useState(null);
+    const [original, setOriginal] = useState(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
-    const [creating, setCreating] = useState(false);
+    const [view, setView] = useState('home'); // home | agent | create | demo
+    const [tab, setTab] = useState('overview');
     const [newAgent, setNewAgent] = useState({ ...EMPTY_AGENT });
-    const [toast, setToast] = useState(null);
     const [apiError, setApiError] = useState(null);
     const [logs, setLogs] = useState([]);
     const [logsLoading, setLogsLoading] = useState(false);
-    const [viewingDemoRequests, setViewingDemoRequests] = useState(false);
     const [demoRequests, setDemoRequests] = useState([]);
     const [demoRequestsLoading, setDemoRequestsLoading] = useState(false);
+    const [query, setQuery] = useState('');
+    const [showToast, toastNode] = useToast();
 
-    /**
-     * Returns a fresh Firebase ID Token for API calls.
-     */
-    const getToken = async () => {
+    const getToken = useCallback(async () => {
         if (!currentUser) throw new Error('Not authenticated');
         return await currentUser.getIdToken(true);
-    };
+    }, [currentUser]);
 
-    useEffect(() => {
-        fetchBusinesses();
-    }, []);
-
-    const showToast = useCallback((message, type = 'success') => {
-        setToast({ message, type });
-        setTimeout(() => setToast(null), 4000);
-    }, []);
-
-    const fetchBusinesses = async () => {
+    const fetchBusinesses = useCallback(async () => {
         setLoading(true);
         setApiError(null);
         try {
             const token = await getToken();
-            const res = await fetch('/api/businesses', {
-                headers: { 'Authorization': `Bearer ${token}` },
-            });
+            const res = await fetch('/api/businesses', { headers: { 'Authorization': `Bearer ${token}` } });
             const data = await res.json();
-            if (res.ok) {
-                setBusinesses(Array.isArray(data) ? data : []);
-            } else {
-                setApiError(data.error || 'Failed to fetch agents');
-            }
-        } catch (e) {
-            setApiError('Network error — cannot reach API');
+            if (res.ok) setBusinesses(Array.isArray(data) ? data : []);
+            else setApiError(data.error || 'Failed to fetch agents');
+        } catch {
+            setApiError('Network error: cannot reach the API');
         }
         setLoading(false);
-    };
+    }, [getToken]);
+
+    useEffect(() => {
+        let cancelled = false;
+        (async () => { if (!cancelled) await fetchBusinesses(); })();
+        return () => { cancelled = true; };
+    }, [fetchBusinesses]);
 
     const fetchLogs = async (bizId) => {
         setLogsLoading(true);
         try {
             const token = await getToken();
-            const res = await fetch(`/api/businesses/${bizId}/logs`, {
-                headers: { 'Authorization': `Bearer ${token}` },
-            });
+            const res = await fetch(`/api/businesses/${bizId}/logs`, { headers: { 'Authorization': `Bearer ${token}` } });
             const data = await res.json();
             setLogs(Array.isArray(data) ? data : []);
-        } catch (e) {
+        } catch {
             setLogs([]);
-            showToast('Failed to load call logs', 'error');
+            showToast('Failed to load conversations', 'error');
         }
         setLogsLoading(false);
-    };
-
-    const handleSelect = (biz) => {
-        setCreating(false);
-        setViewingDemoRequests(false);
-        setSelected({ ...biz });
-        fetchLogs(biz.id);
-    };
-
-    const openDemoRequests = () => {
-        setCreating(false);
-        setSelected(null);
-        setViewingDemoRequests(true);
-        fetchDemoRequests();
     };
 
     const fetchDemoRequests = async () => {
         setDemoRequestsLoading(true);
         try {
             const token = await getToken();
-            const res = await fetch('/api/demo-requests', {
-                headers: { 'Authorization': `Bearer ${token}` },
-            });
+            const res = await fetch('/api/demo-requests', { headers: { 'Authorization': `Bearer ${token}` } });
             const data = await res.json();
             setDemoRequests(Array.isArray(data) ? data : []);
-        } catch (e) {
+        } catch {
             showToast('Failed to load demo requests', 'error');
         }
         setDemoRequestsLoading(false);
     };
 
-    const handleChange = useCallback((field, value) => {
-        setSelected(prev => ({ ...prev, [field]: value }));
-    }, []);
-
-    const handleNewAgentChange = useCallback((field, value) => {
-        setNewAgent(prev => ({ ...prev, [field]: value }));
-    }, []);
-
-    const generateSlug = (name) => {
-        return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    const handleSelect = (biz) => {
+        setSelected({ ...biz });
+        setOriginal(JSON.stringify(biz));
+        setView('agent');
+        setTab('overview');
+        setLogs([]);
+        fetchLogs(biz.id);
     };
+
+    const openDemoRequests = () => {
+        setSelected(null);
+        setView('demo');
+        fetchDemoRequests();
+    };
+
+    const openCreateForm = () => {
+        setSelected(null);
+        setView('create');
+        setNewAgent({ ...EMPTY_AGENT });
+    };
+
+    const handleChange = useCallback((field, value) => setSelected((prev) => ({ ...prev, [field]: value })), []);
+    const handleIntegration = useCallback((field, value) => setSelected((prev) => ({ ...prev, integrations: { ...prev.integrations, [field]: value } })), []);
+    const handleNewAgentChange = useCallback((field, value) => setNewAgent((prev) => ({ ...prev, [field]: value })), []);
+
+    const dirty = view === 'agent' && selected && original !== JSON.stringify(selected);
 
     const createAgent = async () => {
         if (!newAgent.name.trim()) {
@@ -246,28 +191,24 @@ function Dashboard({ currentUser }) {
             return;
         }
         const slug = newAgent.slug.trim() || generateSlug(newAgent.name);
-
         setSaving(true);
         try {
             const token = await getToken();
             const res = await fetch('/api/businesses', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`,
-                },
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
                 body: JSON.stringify({ ...newAgent, slug }),
             });
             const data = await res.json();
             if (res.ok) {
-                showToast(`Agent "${newAgent.name}" created successfully!`);
-                setCreating(false);
+                showToast(`${newAgent.name} is live`);
+                setView('home');
                 setNewAgent({ ...EMPTY_AGENT });
                 fetchBusinesses();
             } else {
                 showToast(data.error || 'Failed to create agent', 'error');
             }
-        } catch (e) {
+        } catch {
             showToast('Network error', 'error');
         }
         setSaving(false);
@@ -283,30 +224,26 @@ function Dashboard({ currentUser }) {
             const token = await getToken();
             const res = await fetch(`/api/businesses/${selected.id}`, {
                 method: 'PUT',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`,
-                },
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
                 body: JSON.stringify(selected),
             });
             const data = await res.json();
             if (res.ok) {
-                showToast(`Agent "${selected.name}" updated successfully!`);
+                showToast('Changes saved');
+                setOriginal(JSON.stringify(selected));
                 fetchBusinesses();
             } else {
                 showToast(data.error || 'Failed to update agent', 'error');
             }
-        } catch (e) {
+        } catch {
             showToast('Network error', 'error');
         }
         setSaving(false);
     };
 
-    const openCreateForm = () => {
-        setSelected(null);
-        setViewingDemoRequests(false);
-        setCreating(true);
-        setNewAgent({ ...EMPTY_AGENT });
+    const copyEmbed = (slug) => {
+        navigator.clipboard.writeText(`<iframe src="https://${window.location.host}/embed/${slug}" width="100%" height="600px" style="border:none; border-radius:12px; overflow:hidden;" allow="microphone"></iframe>`);
+        showToast('Embed code copied');
     };
 
     const handleSignOut = async () => {
@@ -314,502 +251,336 @@ function Dashboard({ currentUser }) {
         window.location.href = '/';
     };
 
+    const filtered = useMemo(() => {
+        const q = query.trim().toLowerCase();
+        return q ? businesses.filter((b) => `${b.name} ${b.slug}`.toLowerCase().includes(q)) : businesses;
+    }, [businesses, query]);
+
+    const sidebar = (
+        <div className="space-y-6">
+            <div className="space-y-0.5">
+                <NavItem icon={LayoutGrid} label="All agents" active={view === 'home'} onClick={() => { setSelected(null); setView('home'); }} count={businesses.length} />
+                <NavItem icon={Inbox} label="Demo requests" active={view === 'demo'} onClick={openDemoRequests} />
+                <NavItem icon={Plus} label="New agent" active={view === 'create'} onClick={openCreateForm} />
+            </div>
+            <div>
+                <p className="px-2.5 pb-2 text-[11px] font-medium uppercase tracking-[0.12em] text-ink-mute">Agents</p>
+                <div className="relative mb-2 px-0.5">
+                    <Search size={13} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-mute" />
+                    <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find an agent" className="field h-8 py-0 pl-8 text-[0.8125rem]" />
+                </div>
+                {loading ? (
+                    <div className="space-y-1.5 px-1">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-8" />)}</div>
+                ) : apiError ? (
+                    <p className="flex items-start gap-2 px-2.5 py-2 text-xs text-warn"><AlertTriangle size={13} className="mt-0.5 shrink-0" /> {apiError}</p>
+                ) : (
+                    <div className="space-y-0.5">
+                        {filtered.map((biz) => (
+                            <NavItem
+                                key={biz.id}
+                                label={biz.name}
+                                dot={biz.active ? 'bg-ok' : 'bg-ink-mute/60'}
+                                active={view === 'agent' && selected?.id === biz.id}
+                                onClick={() => handleSelect(biz)}
+                            />
+                        ))}
+                        {!filtered.length && <p className="px-2.5 py-2 text-xs text-ink-mute">{businesses.length ? 'No match' : 'No agents yet'}</p>}
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+
+    const IC = 'field';
+
     return (
-        <main className="min-h-screen bg-obsidian text-mercury font-sans">
-            {/* Toast Notification */}
-            {toast && (
-                <div className={`fixed top-4 right-4 z-50 flex items-center gap-3 px-5 py-3 rounded-xl shadow-2xl border text-sm font-medium animate-[fadeIn_0.3s_ease] ${
-                    toast.type === 'error'
-                        ? 'bg-red-500/10 border-red-500/30 text-red-300'
-                        : 'bg-green-500/10 border-green-500/30 text-green-300'
-                }`}>
-                    {toast.type === 'error' ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}
-                    {toast.message}
-                    <button onClick={() => setToast(null)} className="ml-2 opacity-50 hover:opacity-100"><X size={14} /></button>
-                </div>
-            )}
+        <AppShell sidebar={sidebar} email={currentUser?.email} onSignOut={handleSignOut} subtitle="Command center">
+            {toastNode}
 
-            {/* Header */}
-            <header className="border-b border-border-clinical px-6 py-4 flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                    <Link href="/" className="back-btn !p-2">
-                        <ArrowLeft size={18} />
-                    </Link>
-                    <div className="flex items-center gap-3">
-                        <Image
-                            src="/sovereign-agent-logo.png"
-                            alt="Sovereign Agent"
-                            width={36}
-                            height={36}
-                            className="drop-shadow-[0_0_10px_rgba(139,92,246,0.3)]"
-                        />
+            {view === 'home' && (
+                <div className="mx-auto max-w-5xl px-5 py-8 sm:px-8 sm:py-12">
+                    <div className="flex flex-wrap items-end justify-between gap-4">
                         <div>
-                            <h1 className="text-base font-bold tracking-tight">Sovereign Command — Administrator</h1>
-                            <span className="text-[10px] text-archytech-violet/70 uppercase tracking-[0.2em]">Firebase Auth — {currentUser?.email}</span>
+                            <p className="text-sm text-ink-mute">Command center</p>
+                            <h1 className="display mt-1 text-[2.4rem] leading-tight sm:text-[3rem]">Your agents</h1>
                         </div>
+                        <button type="button" onClick={openCreateForm} className="btn btn-primary"><Plus size={16} /> New agent</button>
                     </div>
-                </div>
-                <button onClick={handleSignOut} className="text-xs text-mercury/40 hover:text-red-400 transition-colors flex items-center gap-1.5">
-                    <LogOut size={12} /> Sign Out
-                </button>
-            </header>
-
-            <div className="flex h-[calc(100vh-65px)]">
-                {/* Sidebar */}
-                <aside className="w-80 border-r border-border-clinical flex flex-col">
-                    <div className="p-4 border-b border-border-clinical">
-                        <div className="flex items-center justify-between mb-3">
-                            <h2 className="text-xs uppercase tracking-widest text-mercury/50 font-semibold">All Agents</h2>
-                            <span className="text-xs text-mercury/40">{businesses.length}</span>
-                        </div>
-                        <button
-                            onClick={openCreateForm}
-                            className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-archytech-violet/10 text-archytech-violet border border-archytech-violet/20 text-sm font-semibold hover:bg-archytech-violet/20 transition-colors"
-                        >
-                            <Plus size={16} /> Create New Agent
-                        </button>
-                        <button
-                            onClick={openDemoRequests}
-                            className={`w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-sm font-semibold transition-colors mt-2 ${
-                                viewingDemoRequests
-                                    ? 'bg-archytech-violet/10 text-archytech-violet border border-archytech-violet/30'
-                                    : 'bg-white/5 text-mercury/70 border border-white/10 hover:bg-white/10'
-                            }`}
-                        >
-                            <MessageSquare size={16} /> Demo Requests
-                        </button>
-                    </div>
-
-                    <div className="flex-1 overflow-y-auto p-4">
+                    <div className="mt-8">
                         {loading ? (
-                            <div className="flex items-center justify-center py-12 text-mercury/40">
-                                <Loader2 size={20} className="animate-spin" />
-                            </div>
+                            <div className="grid gap-3 sm:grid-cols-2">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-28" />)}</div>
                         ) : apiError ? (
-                            <div className="text-center py-8 space-y-4">
-                                <AlertTriangle size={24} className="mx-auto text-amber-400/60" />
-                                <p className="text-sm text-amber-400/80">{apiError}</p>
-                            </div>
+                            <div className="panel"><EmptyState icon={AlertTriangle} title="Couldn't load agents" body={apiError} action={<button type="button" onClick={fetchBusinesses} className="btn btn-secondary">Try again</button>} /></div>
                         ) : businesses.length === 0 ? (
-                            <div className="text-center py-8 space-y-4">
-                                <Users size={24} className="mx-auto text-mercury/30" />
-                                <p className="text-sm text-mercury/40">No agents yet</p>
-                                <button onClick={openCreateForm} className="px-4 py-2 rounded-lg bg-archytech-violet/10 text-archytech-violet border border-archytech-violet/20 text-xs font-semibold hover:bg-archytech-violet/20 transition-colors disabled:opacity-50">
-                                    Create First Agent
-                                </button>
-                            </div>
+                            <div className="panel"><EmptyState icon={Bot} title="No agents yet" body="Create the first agent: give it a name, paste what it should know, and it's ready to talk." action={<button type="button" onClick={openCreateForm} className="btn btn-primary"><Plus size={16} /> New agent</button>} /></div>
                         ) : (
-                            <div className="space-y-2">
-                                {businesses.map(biz => (
+                            <div className="grid gap-3 sm:grid-cols-2">
+                                {filtered.map((biz, i) => (
                                     <button
                                         key={biz.id}
+                                        type="button"
                                         onClick={() => handleSelect(biz)}
-                                        className={`w-full text-left p-3 rounded-xl transition-all ${
-                                            selected?.id === biz.id
-                                                ? 'bg-archytech-violet/10 border border-archytech-violet/30'
-                                                : 'clinical-panel hover:border-mercury/20'
-                                        }`}
+                                        className="panel group p-5 text-left hover:border-line-strong animate-rise"
+                                        style={{ animationDelay: `${Math.min(i, 8) * 35}ms` }}
                                     >
-                                        <div className="flex items-center gap-3">
-                                            <div className={`w-2 h-2 rounded-full ${biz.active ? 'bg-green-400' : 'bg-red-400'}`} />
-                                            <div className="flex-1 min-w-0">
-                                                <p className="text-sm font-semibold truncate">{biz.name}</p>
-                                                <p className="text-xs text-mercury/40 truncate">/{biz.slug}</p>
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="min-w-0">
+                                                <p className="truncate text-[1.05rem] font-medium text-ink">{biz.name}</p>
+                                                <p className="mt-0.5 truncate font-mono text-xs text-ink-mute">/{biz.slug}</p>
                                             </div>
+                                            <StatusPill active={biz.active} />
+                                        </div>
+                                        <div className="mt-5 flex flex-wrap items-center gap-2">
+                                            <span className={`chip ${biz.whatsapp_number_id ? 'text-ink-soft' : 'text-ink-mute/70'}`}><Phone size={11} /> {biz.whatsapp_number_id ? 'WhatsApp linked' : 'No WhatsApp'}</span>
+                                            <span className={`chip ${biz.integrations?.has_calendar_key ? 'text-ink-soft' : 'text-ink-mute/70'}`}><CalendarDays size={11} /> {biz.integrations?.has_calendar_key ? 'Calendar linked' : 'No calendar'}</span>
+                                            <ArrowRight size={16} className="ml-auto text-ink-mute group-hover:translate-x-0.5 group-hover:text-ink" />
                                         </div>
                                     </button>
                                 ))}
                             </div>
                         )}
                     </div>
-                </aside>
+                </div>
+            )}
 
-                {/* Main Content */}
-                <section className="flex-1 overflow-y-auto p-8">
-                    {viewingDemoRequests ? (
-                        /* ─── DEMO REQUESTS ─── */
-                        <div className="max-w-3xl mx-auto space-y-6">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <h2 className="text-2xl font-bold tracking-tight">Demo Requests</h2>
-                                    <p className="text-sm text-mercury/50 mt-1">Leads captured from the landing page &quot;Request a Demo&quot; form.</p>
-                                </div>
-                                <button onClick={fetchDemoRequests} disabled={demoRequestsLoading} className="text-xs text-archytech-violet hover:text-archytech-violet/80 underline flex items-center gap-1">
-                                    {demoRequestsLoading ? <Loader2 size={12} className="animate-spin" /> : <Clock size={12} />} Refresh
-                                </button>
-                            </div>
-                            {demoRequestsLoading && demoRequests.length === 0 ? (
-                                <div className="flex justify-center py-12 text-mercury/40"><Loader2 size={20} className="animate-spin" /></div>
-                            ) : demoRequests.length === 0 ? (
-                                <div className="text-center py-16 text-mercury/40 text-sm">No demo requests yet.</div>
-                            ) : (
-                                <div className="space-y-3">
-                                    {demoRequests.map((req) => (
-                                        <div key={req.id} className="clinical-panel p-5 space-y-2">
-                                            <div className="flex items-center justify-between">
-                                                <div>
-                                                    <p className="text-sm font-semibold">{req.name} <span className="text-mercury/40 font-normal">— {req.company}</span></p>
-                                                    <a href={`mailto:${req.email}`} className="text-xs text-archytech-violet hover:underline">{req.email}</a>
-                                                </div>
-                                                <span className="text-[10px] text-mercury/40 uppercase tracking-wider whitespace-nowrap">{req.created_at ? new Date(req.created_at).toLocaleString() : ''}</span>
-                                            </div>
-                                            {req.message && <p className="text-sm text-mercury/70 leading-relaxed pt-1 border-t border-white/5 mt-2">{req.message}</p>}
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
+            {view === 'demo' && (
+                <div className="mx-auto max-w-3xl px-5 py-8 sm:px-8 sm:py-12">
+                    <div className="flex items-end justify-between gap-4">
+                        <div>
+                            <p className="text-sm text-ink-mute">From the website</p>
+                            <h1 className="display mt-1 text-[2.4rem] leading-tight">Demo requests</h1>
                         </div>
-                    ) : creating ? (
-                        /* ─── CREATE NEW AGENT FORM ─── */
-                        <div className="max-w-3xl mx-auto space-y-8">
-                            <div>
-                                <h2 className="text-2xl font-bold tracking-tight">Deploy New Agent</h2>
-                                <p className="text-sm text-mercury/50 mt-1">Configure a new autonomous voice agent from scratch.</p>
-                            </div>
-
-                            {/* Identity */}
-                            <div className="clinical-panel p-6 space-y-4">
-                                <h3 className="text-xs uppercase tracking-widest text-mercury/50 font-semibold mb-2">Identity</h3>
-                                <div className="grid grid-cols-2 gap-4">
+                        <button type="button" onClick={fetchDemoRequests} disabled={demoRequestsLoading} className="btn btn-secondary btn-sm">
+                            {demoRequestsLoading ? <Loader2 size={14} className="animate-spin" /> : null} Refresh
+                        </button>
+                    </div>
+                    <div className="mt-8 space-y-3">
+                        {demoRequestsLoading && demoRequests.length === 0 ? (
+                            [0, 1, 2].map((i) => <div key={i} className="skeleton h-24" />)
+                        ) : demoRequests.length === 0 ? (
+                            <div className="panel"><EmptyState icon={Inbox} title="No requests yet" body="When someone books a demo on the website, it lands here." /></div>
+                        ) : demoRequests.map((req) => (
+                            <article key={req.id} className="panel p-5">
+                                <div className="flex flex-wrap items-start justify-between gap-3">
                                     <div>
-                                        <label className={LC}>Agent Name *</label>
-                                        <input type="text" value={newAgent.name} onChange={(e) => { handleNewAgentChange('name', e.target.value); if (!newAgent.slug) handleNewAgentChange('slug', generateSlug(e.target.value)); }} placeholder="e.g. Aethos Medical" className={IC} />
+                                        <p className="font-medium text-ink">{req.name}</p>
+                                        <p className="mt-0.5 flex items-center gap-1.5 text-sm text-ink-soft"><Building2 size={13} className="text-ink-mute" /> {req.company}</p>
                                     </div>
-                                    <div>
-                                        <label className={LC}>URL Slug *</label>
-                                        <input type="text" value={newAgent.slug || generateSlug(newAgent.name)} onChange={(e) => handleNewAgentChange('slug', e.target.value)} placeholder="auto-generated" className={IC} />
-                                        <p className="text-[10px] text-mercury/30 mt-1">Agent URL: /agent/{newAgent.slug || generateSlug(newAgent.name) || 'slug'}</p>
-                                    </div>
+                                    <span className="text-xs text-ink-mute" title={req.created_at ? new Date(req.created_at).toLocaleString() : ''}>{timeAgo(req.created_at)}</span>
                                 </div>
-                                <div>
-                                    <label className={LC}>Business Phone Number</label>
-                                    <div className="relative">
-                                        <Phone size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-mercury/30" />
-                                        <input type="text" value={newAgent.phone_number} onChange={(e) => handleNewAgentChange('phone_number', e.target.value)} placeholder="e.g. +1 (555) 123-4567" className={IC + " pl-9 font-mono"} />
-                                    </div>
-                                    <p className="text-[10px] text-mercury/30 mt-1">The number the agent offers callers when it can&apos;t help and needs to hand off to a human. Leave blank to just say the team will follow up.</p>
-                                </div>
-                                <div>
-                                    <label className={LC}>Meta WhatsApp Phone Number ID</label>
-                                    <div className="relative">
-                                        <Phone size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-mercury/30" />
-                                        <input type="text" value={newAgent.whatsapp_number_id} onChange={(e) => handleNewAgentChange('whatsapp_number_id', e.target.value)} placeholder="e.g. 123456789012345" className={IC + " pl-9 font-mono"} />
-                                    </div>
-                                </div>
-                                <div>
-                                    <label className={LC}>WhatsApp Access Token (this client's own)</label>
-                                    <div className="relative">
-                                        <KeyRound size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-mercury/30" />
-                                        <input type="password" value={newAgent.whatsapp_access_token} onChange={(e) => handleNewAgentChange('whatsapp_access_token', e.target.value)} placeholder="EAAG... — leave blank to use platform default" className={IC + " pl-9 font-mono"} />
-                                    </div>
-                                    <p className="text-[10px] text-mercury/30 mt-1">Encrypted via AES-256-GCM. Each client should bring their own token so messaging is billed/rate-limited under their own Meta account.</p>
-                                </div>
-                            </div>
+                                {req.message && <p className="mt-4 border-t border-line pt-4 text-sm leading-relaxed text-ink-soft">{req.message}</p>}
+                                <a href={`mailto:${req.email}`} className="btn btn-secondary btn-sm mt-4"><Mail size={14} /> {req.email}</a>
+                            </article>
+                        ))}
+                    </div>
+                </div>
+            )}
 
-                            {/* AI Credentials */}
-                            <div className="clinical-panel p-6 space-y-4">
-                                <h3 className="text-xs uppercase tracking-widest text-mercury/50 font-semibold mb-2 flex items-center gap-2"><KeyRound size={14} /> AI Credentials</h3>
-                                <div>
-                                    <label className={LC}>Gemini API Key (this client's own)</label>
-                                    <div className="relative">
-                                        <KeyRound size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-mercury/30" />
-                                        <input type="password" value={newAgent.gemini_api_key} onChange={(e) => handleNewAgentChange('gemini_api_key', e.target.value)} placeholder="AIzaSy... — leave blank to use platform default" className={IC + " pl-9 font-mono"} />
-                                    </div>
-                                    <p className="text-[10px] text-mercury/30 mt-1">Encrypted via AES-256-GCM. Each client should bring their own key so inference is billed/rate-limited under their own Google account.</p>
-                                </div>
-                            </div>
+            {view === 'create' && (
+                <div className="mx-auto max-w-3xl px-5 py-8 pb-24 sm:px-8 sm:py-12">
+                    <p className="text-sm text-ink-mute">New agent</p>
+                    <h1 className="display mt-1 text-[2.4rem] leading-tight">Deploy an agent</h1>
+                    <p className="mt-2 text-ink-soft">Name it, tell it what the business does, and connect its channels. Everything can be changed later.</p>
 
-                            {/* Description & Greeting */}
-                            <div className="clinical-panel p-6 space-y-4">
-                                <h3 className="text-xs uppercase tracking-widest text-mercury/50 font-semibold mb-2">Personality</h3>
-                                <div>
-                                    <label className={LC}>Business Description</label>
-                                    <textarea rows={4} value={newAgent.description} onChange={(e) => handleNewAgentChange('description', e.target.value)} placeholder="Describe the business this agent represents." className={IC + " resize-none"} />
-                                </div>
-                                <div>
-                                    <label className={LC}>Greeting Message</label>
-                                    <textarea rows={2} value={newAgent.greeting} onChange={(e) => handleNewAgentChange('greeting', e.target.value)} placeholder="The first thing the agent says" className={IC + " resize-none"} />
-                                </div>
+                    <div className="mt-8 space-y-4">
+                        <Section title="Identity" icon={Sparkles}>
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <Field label="Agent name">
+                                    <input type="text" value={newAgent.name} onChange={(e) => { handleNewAgentChange('name', e.target.value); if (!newAgent.slug) handleNewAgentChange('slug', generateSlug(e.target.value)); }} placeholder="Aethos Medical" className={IC} autoFocus />
+                                </Field>
+                                <Field label="URL slug" hint={`Agent page: /agent/${newAgent.slug || generateSlug(newAgent.name) || 'slug'}`}>
+                                    <input type="text" value={newAgent.slug || generateSlug(newAgent.name)} onChange={(e) => handleNewAgentChange('slug', e.target.value)} placeholder="auto" className={`${IC} field-mono`} />
+                                </Field>
                             </div>
+                            <Field className="mt-4" label="Business phone number" hint="The number the agent offers when it needs to hand a caller to a person. Leave blank to say the team will follow up.">
+                                <IconInput icon={Phone} mono value={newAgent.phone_number} onChange={(e) => handleNewAgentChange('phone_number', e.target.value)} placeholder="+1 (555) 123-4567" />
+                            </Field>
+                        </Section>
 
-                            {/* Knowledge Base */}
-                            <div className="clinical-panel p-6 space-y-4">
-                                <h3 className="text-xs uppercase tracking-widest text-mercury/50 font-semibold mb-2">Knowledge Base</h3>
-                                <textarea rows={14} value={newAgent.knowledge_base} onChange={(e) => handleNewAgentChange('knowledge_base', e.target.value)} placeholder={`SERVICES & PRICES:\n- Service A: $XX\n\nHOURS:\n- Mon-Fri: 9am - 5pm`} className={IC + " resize-none font-mono text-xs"} />
+                        <Section title="Personality" icon={Bot} description="How it introduces the business and itself.">
+                            <div className="space-y-4">
+                                <Field label="Business description">
+                                    <textarea rows={4} value={newAgent.description} onChange={(e) => handleNewAgentChange('description', e.target.value)} placeholder="Describe the business this agent represents." className={`${IC} resize-y`} />
+                                </Field>
+                                <Field label="Greeting">
+                                    <textarea rows={2} value={newAgent.greeting} onChange={(e) => handleNewAgentChange('greeting', e.target.value)} className={`${IC} resize-y`} />
+                                </Field>
                             </div>
+                        </Section>
 
-                            {/* Voice & Language */}
-                            <div className="clinical-panel p-6 space-y-4">
-                                <h3 className="text-xs uppercase tracking-widest text-mercury/50 font-semibold mb-2">Voice & Language</h3>
-                                <div className="grid grid-cols-3 gap-4">
-                                    <div>
-                                        <label className={LC}>Primary Language</label>
-                                        <select value={newAgent.language} onChange={(e) => handleNewAgentChange('language', e.target.value)} className={IC}>
-                                            <option value="auto">Auto-Detect</option>
-                                            <option value="en-US">English (US)</option>
-                                            <option value="es-MX">Spanish (MX)</option>
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label className={LC}>English Voice</label>
-                                        <input type="text" value={newAgent.voice_en} onChange={(e) => handleNewAgentChange('voice_en', e.target.value)} className={IC} />
-                                    </div>
-                                    <div>
-                                        <label className={LC}>Spanish Voice</label>
-                                        <input type="text" value={newAgent.voice_es} onChange={(e) => handleNewAgentChange('voice_es', e.target.value)} className={IC} />
-                                    </div>
-                                </div>
-                            </div>
+                        <Section title="Knowledge base" icon={MessageSquare} description="Services, prices, hours, FAQs. The agent only answers from what's here.">
+                            <textarea rows={12} value={newAgent.knowledge_base} onChange={(e) => handleNewAgentChange('knowledge_base', e.target.value)} placeholder={'SERVICES & PRICES\n- Service A: $XX\n\nHOURS\n- Mon-Fri: 9am - 5pm'} className={`${IC} field-mono resize-y`} />
+                        </Section>
 
-                            {/* Calendar Integrations */}
-                            <div className="clinical-panel p-6 space-y-4">
-                                <h3 className="text-xs uppercase tracking-widest text-mercury/50 font-semibold mb-2 flex items-center gap-2"><CalendarDays size={14} /> Calendar Integrations</h3>
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <label className={LC}>Timezone</label>
-                                        <select value={newAgent.timezone} onChange={(e) => handleNewAgentChange('timezone', e.target.value)} className={IC}>
-                                            <option value="America/Merida">America/Merida (CST)</option>
-                                            <option value="America/Mexico_City">America/Mexico_City</option>
-                                            <option value="America/New_York">America/New_York (EST)</option>
-                                            <option value="America/Los_Angeles">America/Los_Angeles (PST)</option>
-                                            <option value="America/Chicago">America/Chicago (CST)</option>
-                                            <option value="America/Bogota">America/Bogota (COT)</option>
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label className={LC}>Calendar ID / Email</label>
-                                        <input type="text" value={newAgent.calendar_id} onChange={(e) => handleNewAgentChange('calendar_id', e.target.value)} placeholder="e.g. clinic@gmail.com" className={IC} />
-                                    </div>
-                                </div>
-                                <div>
-                                    <label className={LC}>Booking API Key (Cal.com)</label>
-                                    <div className="relative">
-                                        <KeyRound size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-mercury/30" />
-                                        <input type="password" value={newAgent.calendar_api_key} onChange={(e) => handleNewAgentChange('calendar_api_key', e.target.value)} placeholder="cal_live_xxxxxx" className={IC + " pl-9 font-mono"} />
-                                    </div>
-                                    <p className="text-[10px] text-mercury/30 mt-1">Encrypted via AES-256-GCM before storage.</p>
-                                </div>
-                                <div>
-                                    <label className={LC}>Event Type ID (Cal.com)</label>
-                                    <div className="relative">
-                                        <Hash size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-mercury/30" />
-                                        <input type="text" value={newAgent.event_type_id} onChange={(e) => handleNewAgentChange('event_type_id', e.target.value)} placeholder="e.g. 123456" className={IC + " pl-9 font-mono"} />
-                                    </div>
-                                </div>
+                        <Section title="Voice and language" icon={Radio}>
+                            <div className="grid gap-4 sm:grid-cols-3">
+                                <Field label="Primary language">
+                                    <select value={newAgent.language} onChange={(e) => handleNewAgentChange('language', e.target.value)} className={IC}>
+                                        <option value="auto">Detect automatically</option>
+                                        <option value="en-US">English (US)</option>
+                                        <option value="es-MX">Spanish (MX)</option>
+                                    </select>
+                                </Field>
+                                <Field label="English voice"><input type="text" value={newAgent.voice_en} onChange={(e) => handleNewAgentChange('voice_en', e.target.value)} className={`${IC} field-mono`} /></Field>
+                                <Field label="Spanish voice"><input type="text" value={newAgent.voice_es} onChange={(e) => handleNewAgentChange('voice_es', e.target.value)} className={`${IC} field-mono`} /></Field>
                             </div>
+                        </Section>
 
-                            <div className="flex items-center justify-between pt-4 pb-12">
-                                <button onClick={() => { setCreating(false); setNewAgent({ ...EMPTY_AGENT }); }} className="text-sm text-mercury/50 hover:text-mercury transition-colors">Cancel</button>
-                                <button onClick={createAgent} disabled={saving || !newAgent.name.trim()} className="bg-archytech-violet text-white px-8 py-3 rounded-xl text-sm font-bold hover:bg-archytech-violet/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 shadow-[0_0_20px_rgba(139,92,246,0.3)]">
-                                    {saving ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
-                                    {saving ? 'Deploying...' : 'Deploy Agent'}
-                                </button>
+                        <Section title="WhatsApp" icon={Phone} description="Optional. Connect it now or later from the agent's Channels tab.">
+                            <div className="space-y-4">
+                                <Field label="Meta phone number ID"><IconInput icon={Hash} mono value={newAgent.whatsapp_number_id} onChange={(e) => handleNewAgentChange('whatsapp_number_id', e.target.value)} placeholder="123456789012345" /></Field>
+                                <Field label="Client's own WhatsApp token" hint="Encrypted with AES-256-GCM. Leave blank to use the platform token.">
+                                    <IconInput icon={KeyRound} mono type="password" value={newAgent.whatsapp_access_token} onChange={(e) => handleNewAgentChange('whatsapp_access_token', e.target.value)} placeholder="EAAG…" />
+                                </Field>
                             </div>
+                        </Section>
+
+                        <Section title="Calendar" icon={CalendarDays} description="Lets the agent book appointments in Cal.com.">
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <Field label="Timezone">
+                                    <select value={newAgent.timezone} onChange={(e) => handleNewAgentChange('timezone', e.target.value)} className={IC}>
+                                        {TIMEZONES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                                    </select>
+                                </Field>
+                                <Field label="Calendar ID or email"><input type="text" value={newAgent.calendar_id} onChange={(e) => handleNewAgentChange('calendar_id', e.target.value)} placeholder="clinic@gmail.com" className={IC} /></Field>
+                                <Field label="Cal.com API key" hint="Encrypted before storage."><IconInput icon={KeyRound} mono type="password" value={newAgent.calendar_api_key} onChange={(e) => handleNewAgentChange('calendar_api_key', e.target.value)} placeholder="cal_live_…" /></Field>
+                                <Field label="Cal.com event type ID"><IconInput icon={Hash} mono value={newAgent.event_type_id} onChange={(e) => handleNewAgentChange('event_type_id', e.target.value)} placeholder="123456" /></Field>
+                            </div>
+                        </Section>
+
+                        <Section title="AI key" icon={KeyRound} description="Optional. Bills inference to the client's own Google account.">
+                            <Field label="Gemini API key" hint="Encrypted with AES-256-GCM. Leave blank to use the platform key.">
+                                <IconInput icon={KeyRound} mono type="password" value={newAgent.gemini_api_key} onChange={(e) => handleNewAgentChange('gemini_api_key', e.target.value)} placeholder="AIzaSy…" />
+                            </Field>
+                        </Section>
+                    </div>
+
+                    <div className="mt-8 flex items-center justify-between">
+                        <button type="button" onClick={() => setView('home')} className="btn btn-ghost">Cancel</button>
+                        <button type="button" onClick={createAgent} disabled={saving || !newAgent.name.trim()} className="btn btn-primary btn-lg">
+                            {saving ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />} {saving ? 'Deploying' : 'Deploy agent'}
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {view === 'agent' && selected && (
+                <div className="mx-auto max-w-5xl px-5 pb-28 pt-6 sm:px-8 sm:pt-10">
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-3">
+                                <h1 className="truncate text-2xl font-medium tracking-[-0.02em] text-ink sm:text-[1.75rem]">{selected.name || 'Untitled agent'}</h1>
+                                <StatusPill active={selected.active} />
+                            </div>
+                            <p className="mt-1 font-mono text-xs text-ink-mute">/agent/{selected.slug} · {selected.id}</p>
                         </div>
-                    ) : !selected ? (
-                        <div className="h-full flex flex-col items-center justify-center text-center">
-                            <div className="w-16 h-16 rounded-2xl bg-archytech-violet/10 flex items-center justify-center text-archytech-violet mb-6"><Users size={28} /></div>
-                            <h2 className="text-xl font-bold mb-2">Select an Agent</h2>
-                            <p className="text-sm text-mercury/50 max-w-sm mb-6">Choose an agent from the sidebar to view its configuration, or create a new one.</p>
-                            <button onClick={openCreateForm} className="bg-archytech-violet/10 text-archytech-violet px-5 py-2.5 rounded-lg text-sm font-semibold border border-archytech-violet/20 hover:bg-archytech-violet/20 transition-colors flex items-center gap-2">
-                                <Plus size={16} /> Create New Agent
+                        <div className="flex flex-wrap gap-2">
+                            <Link href={`/admin/${selected.slug}/website`} className="btn btn-secondary btn-sm"><Globe size={14} /> Website builder</Link>
+                            <button type="button" onClick={updateAgent} disabled={saving || !dirty} className="btn btn-primary btn-sm">
+                                {saving && <Loader2 size={14} className="animate-spin" />} Save
                             </button>
                         </div>
-                    ) : (
-                        /* ─── VIEW SELECTED AGENT ─── */
-                        <div className="max-w-3xl mx-auto space-y-8">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <h2 className="text-2xl font-bold tracking-tight">{selected.name}</h2>
-                                    <p className="text-sm text-mercury/50 mt-1">Agent URL: <code className="text-archytech-violet text-xs">/agent/{selected.slug}</code></p>
-                                </div>
-                                <div className="flex flex-wrap justify-end gap-2">
-                                    <button onClick={() => { navigator.clipboard.writeText(`<iframe src="https://${window.location.host}/embed/${selected.slug}" width="100%" height="600px" style="border:none; border-radius:12px; overflow:hidden;" allow="microphone"></iframe>`); showToast("Iframe code copied!"); }} className="bg-mercury/10 text-mercury px-4 py-2 rounded-lg text-sm font-semibold border border-mercury/20 hover:bg-mercury/20 transition-colors flex items-center gap-2">Copy Iframe</button>
-                                    <Link href={`/embed/${selected.slug}`} className="bg-archytech-violet/10 text-archytech-violet px-4 py-2 rounded-lg text-sm font-semibold border border-archytech-violet/20 hover:bg-archytech-violet/20 transition-colors flex items-center gap-2">Test Embed <ExternalLink size={14} /></Link>
-                                    <Link href={`/agent/${selected.slug}`} className="bg-archytech-violet/10 text-archytech-violet px-4 py-2 rounded-lg text-sm font-semibold border border-archytech-violet/20 hover:bg-archytech-violet/20 transition-colors flex items-center gap-2">Test Agent <ExternalLink size={14} /></Link>
-                                    <Link href={`/admin/${selected.slug}/website`} className="bg-archytech-violet text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-archytech-violet/80 transition-colors flex items-center gap-2">Website Builder</Link>
-                                </div>
-                            </div>
+                    </div>
 
-                            <div className="clinical-panel p-6 space-y-4">
-                                <h3 className="text-xs uppercase tracking-widest text-mercury/50 font-semibold mb-4">Core Configuration</h3>
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <label className={LC}>Business Name</label>
-                                        <input type="text" value={selected.name || ''} onChange={(e) => handleChange('name', e.target.value)} className={IC} />
-                                    </div>
-                                    <div>
-                                        <label className={LC}>Slug</label>
-                                        <input type="text" value={selected.slug || ''} onChange={(e) => handleChange('slug', e.target.value)} className={IC} />
-                                    </div>
-                                </div>
-                                <div>
-                                    <label className={LC}>Description</label>
-                                    <textarea rows={3} value={selected.description || ''} onChange={(e) => handleChange('description', e.target.value)} className={IC + " resize-none"} />
-                                </div>
-                                <div>
-                                    <label className={LC}>Greeting Message</label>
-                                    <textarea rows={2} value={selected.greeting || ''} onChange={(e) => handleChange('greeting', e.target.value)} className={IC + " resize-none"} />
-                                </div>
-                                <div>
-                                    <label className={LC}>Business Phone Number</label>
-                                    <div className="relative">
-                                        <Phone size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-mercury/30" />
-                                        <input type="text" value={selected.phone_number || ''} onChange={(e) => handleChange('phone_number', e.target.value)} placeholder="e.g. +1 (555) 123-4567" className={IC + " pl-9 font-mono"} />
-                                    </div>
-                                    <p className="text-[10px] text-mercury/30 mt-1">The number the agent offers callers when it can&apos;t help and needs to hand off to a human. Leave blank to just say the team will follow up.</p>
-                                </div>
-                            </div>
+                    <div className="mt-6">
+                        <Tabs tabs={TABS} value={tab} onChange={setTab} />
+                    </div>
 
-                            {/* WhatsApp Integration */}
-                            <div className="clinical-panel p-6 space-y-4">
-                                <h3 className="text-xs uppercase tracking-widest text-mercury/50 font-semibold mb-4 flex items-center gap-2"><Phone size={14} /> WhatsApp Integration</h3>
-                                <div>
-                                    <label className={LC}>Meta Phone Number ID</label>
-                                    <div className="relative">
-                                        <Phone size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-mercury/30" />
-                                        <input type="text" value={selected.whatsapp_number_id || ''} onChange={(e) => handleChange('whatsapp_number_id', e.target.value)} placeholder="e.g. 123456789012345" className={IC + " pl-9 font-mono"} />
-                                    </div>
-                                </div>
-                                <div>
-                                    <label className={LC}>WhatsApp Access Token (this client's own)</label>
-                                    <div className="relative">
-                                        <KeyRound size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-mercury/30" />
-                                        <input type="password" value={selected.integrations?.whatsapp_access_token || ''} onChange={(e) => { setSelected(prev => ({ ...prev, integrations: { ...prev.integrations, whatsapp_access_token: e.target.value } })); }} placeholder="Enter new token to replace" className={IC + " pl-9 font-mono"} />
-                                    </div>
-                                    <p className="text-[10px] text-mercury/30 mt-1">
-                                        {selected.integrations?.has_whatsapp_token ? '✅ Token configured (encrypted) — enter a new value to replace. Leave blank to use platform default.' : 'Not configured — using platform default token.'}
-                                    </p>
-                                </div>
-                                <WhatsAppConnectionPanel key={selected.id} businessId={selected.id} getToken={getToken} savedStatus={selected.whatsapp_status} />
-                            </div>
+                    <div className="mt-6 animate-fade" key={tab}>
+                        {tab === 'overview' && (
+                            <AgentOverview
+                                business={selected}
+                                logs={logs}
+                                logsLoading={logsLoading}
+                                onOpenConversations={() => setTab('conversations')}
+                                onCopyEmbed={() => copyEmbed(selected.slug)}
+                                websiteHref={`/admin/${selected.slug}/website`}
+                            />
+                        )}
 
-                            {/* AI Credentials */}
-                            <div className="clinical-panel p-6 space-y-4">
-                                <h3 className="text-xs uppercase tracking-widest text-mercury/50 font-semibold mb-4 flex items-center gap-2"><KeyRound size={14} /> AI Credentials</h3>
-                                <div>
-                                    <label className={LC}>Gemini API Key (this client's own)</label>
-                                    <div className="relative">
-                                        <KeyRound size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-mercury/30" />
-                                        <input type="password" value={selected.integrations?.gemini_api_key || ''} onChange={(e) => { setSelected(prev => ({ ...prev, integrations: { ...prev.integrations, gemini_api_key: e.target.value } })); }} placeholder="Enter new key to replace" className={IC + " pl-9 font-mono"} />
+                        {tab === 'agent' && (
+                            <div className="space-y-4">
+                                <Section title="Identity" icon={Sparkles}>
+                                    <div className="grid gap-4 sm:grid-cols-2">
+                                        <Field label="Business name"><input type="text" value={selected.name || ''} onChange={(e) => handleChange('name', e.target.value)} className={IC} /></Field>
+                                        <Field label="Slug"><input type="text" value={selected.slug || ''} onChange={(e) => handleChange('slug', e.target.value)} className={`${IC} field-mono`} /></Field>
                                     </div>
-                                    <p className="text-[10px] text-mercury/30 mt-1">
-                                        {selected.integrations?.has_gemini_key ? '✅ Key configured (encrypted) — enter a new value to replace. Leave blank to use platform default.' : 'Not configured — using platform default key.'}
-                                    </p>
-                                </div>
+                                    <Field className="mt-4" label="Business phone number" hint="Offered when a caller needs a person. Leave blank to say the team will follow up.">
+                                        <IconInput icon={Phone} mono value={selected.phone_number || ''} onChange={(e) => handleChange('phone_number', e.target.value)} placeholder="+1 (555) 123-4567" />
+                                    </Field>
+                                </Section>
+                                <Section title="Personality" icon={Bot}>
+                                    <div className="space-y-4">
+                                        <Field label="Description"><textarea rows={3} value={selected.description || ''} onChange={(e) => handleChange('description', e.target.value)} className={`${IC} resize-y`} /></Field>
+                                        <Field label="Greeting"><textarea rows={2} value={selected.greeting || ''} onChange={(e) => handleChange('greeting', e.target.value)} className={`${IC} resize-y`} /></Field>
+                                    </div>
+                                </Section>
+                                <Section title="Knowledge base" icon={MessageSquare} description="The agent only answers from what's here." actions={<span className="text-xs text-ink-mute num">{(selected.knowledge_base || '').length.toLocaleString()} characters</span>}>
+                                    <textarea rows={16} value={selected.knowledge_base || ''} onChange={(e) => handleChange('knowledge_base', e.target.value)} className={`${IC} field-mono resize-y`} />
+                                </Section>
+                                <Section title="Voice and language" icon={Radio}>
+                                    <div className="grid gap-4 sm:grid-cols-3">
+                                        <Field label="Primary language">
+                                            <select value={selected.language || 'auto'} onChange={(e) => handleChange('language', e.target.value)} className={IC}>
+                                                <option value="auto">Detect automatically</option>
+                                                <option value="en-US">English (US)</option>
+                                                <option value="es-MX">Spanish (MX)</option>
+                                            </select>
+                                        </Field>
+                                        <Field label="English voice"><input type="text" value={selected.voice_en || ''} onChange={(e) => handleChange('voice_en', e.target.value)} className={`${IC} field-mono`} /></Field>
+                                        <Field label="Spanish voice"><input type="text" value={selected.voice_es || ''} onChange={(e) => handleChange('voice_es', e.target.value)} className={`${IC} field-mono`} /></Field>
+                                    </div>
+                                </Section>
                             </div>
+                        )}
 
-                            <div className="clinical-panel p-6">
-                                <h3 className="text-xs uppercase tracking-widest text-mercury/50 font-semibold mb-4">Knowledge Base</h3>
-                                <textarea rows={12} value={selected.knowledge_base || ''} onChange={(e) => handleChange('knowledge_base', e.target.value)} className={IC + " resize-none font-mono text-xs"} />
+                        {tab === 'channels' && (
+                            <div className="space-y-4">
+                                <Section title="WhatsApp" icon={Phone} description="Customers message the business number; the agent replies in text or with a voice note.">
+                                    <div className="space-y-4">
+                                        <Field label="Meta phone number ID"><IconInput icon={Hash} mono value={selected.whatsapp_number_id || ''} onChange={(e) => handleChange('whatsapp_number_id', e.target.value)} placeholder="123456789012345" /></Field>
+                                        <Field label="Client's own WhatsApp token">
+                                            <IconInput icon={KeyRound} mono type="password" value={selected.integrations?.whatsapp_access_token || ''} onChange={(e) => handleIntegration('whatsapp_access_token', e.target.value)} placeholder="Enter a new token to replace" />
+                                        </Field>
+                                        <SecretStatus configured={selected.integrations?.has_whatsapp_token}>
+                                            {selected.integrations?.has_whatsapp_token ? 'Token saved (encrypted). Enter a new value to replace it; leave blank to keep it.' : 'Not set. Messages use the platform token.'}
+                                        </SecretStatus>
+                                        <WhatsAppConnectionPanel key={selected.id} businessId={selected.id} getToken={getToken} savedStatus={selected.whatsapp_status} />
+                                    </div>
+                                </Section>
+                                <Section title="Calendar" icon={CalendarDays} description="Lets the agent check times and book in Cal.com.">
+                                    <div className="grid gap-4 sm:grid-cols-2">
+                                        <Field label="Timezone">
+                                            <select value={selected.timezone || 'America/Merida'} onChange={(e) => handleChange('timezone', e.target.value)} className={IC}>
+                                                {TIMEZONES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                                            </select>
+                                        </Field>
+                                        <Field label="Calendar ID or email"><input type="text" value={selected.integrations?.calendar_id || ''} onChange={(e) => handleIntegration('calendar_id', e.target.value)} placeholder="clinic@gmail.com" className={IC} /></Field>
+                                        <div>
+                                            <Field label="Cal.com API key"><IconInput icon={KeyRound} mono type="password" value={selected.integrations?.calendar_api_key || ''} onChange={(e) => handleIntegration('calendar_api_key', e.target.value)} placeholder="Enter a new key to replace" /></Field>
+                                            <SecretStatus configured={selected.integrations?.has_calendar_key}>{selected.integrations?.has_calendar_key ? 'Key saved (encrypted).' : 'Not set.'}</SecretStatus>
+                                        </div>
+                                        <Field label="Cal.com event type ID"><IconInput icon={Hash} mono value={selected.integrations?.event_type_id || ''} onChange={(e) => handleIntegration('event_type_id', e.target.value)} placeholder="123456" /></Field>
+                                    </div>
+                                </Section>
                             </div>
+                        )}
 
-                            <div className="clinical-panel p-6">
-                                <h3 className="text-xs uppercase tracking-widest text-mercury/50 font-semibold mb-4">Voice & Language</h3>
-                                <div className="grid grid-cols-3 gap-4">
-                                    <div>
-                                        <label className={LC}>Primary Language</label>
-                                        <select value={selected.language || 'auto'} onChange={(e) => handleChange('language', e.target.value)} className={IC}>
-                                            <option value="auto">Auto-Detect</option>
-                                            <option value="en-US">English (US)</option>
-                                            <option value="es-MX">Spanish (MX)</option>
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label className={LC}>English Voice</label>
-                                        <input type="text" value={selected.voice_en || ''} onChange={(e) => handleChange('voice_en', e.target.value)} className={IC} />
-                                    </div>
-                                    <div>
-                                        <label className={LC}>Spanish Voice</label>
-                                        <input type="text" value={selected.voice_es || ''} onChange={(e) => handleChange('voice_es', e.target.value)} className={IC} />
-                                    </div>
-                                </div>
-                            </div>
+                        {tab === 'keys' && (
+                            <Section title="AI key" icon={KeyRound} description="Run this client's conversations on their own Google account.">
+                                <Field label="Gemini API key"><IconInput icon={KeyRound} mono type="password" value={selected.integrations?.gemini_api_key || ''} onChange={(e) => handleIntegration('gemini_api_key', e.target.value)} placeholder="Enter a new key to replace" /></Field>
+                                <SecretStatus configured={selected.integrations?.has_gemini_key}>
+                                    {selected.integrations?.has_gemini_key ? 'Key saved (encrypted). Enter a new value to replace it; leave blank to keep it.' : 'Not set. Conversations use the platform key.'}
+                                </SecretStatus>
+                            </Section>
+                        )}
 
-                            {/* Calendar Integrations */}
-                            <div className="clinical-panel p-6 space-y-4">
-                                <h3 className="text-xs uppercase tracking-widest text-mercury/50 font-semibold mb-4 flex items-center gap-2"><CalendarDays size={14} /> Calendar Integrations</h3>
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <label className={LC}>Timezone</label>
-                                        <select value={selected.timezone || 'America/Merida'} onChange={(e) => handleChange('timezone', e.target.value)} className={IC}>
-                                            <option value="America/Merida">America/Merida (CST)</option>
-                                            <option value="America/Mexico_City">America/Mexico_City</option>
-                                            <option value="America/New_York">America/New_York (EST)</option>
-                                            <option value="America/Los_Angeles">America/Los_Angeles (PST)</option>
-                                            <option value="America/Chicago">America/Chicago (CST)</option>
-                                            <option value="America/Bogota">America/Bogota (COT)</option>
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label className={LC}>Calendar ID / Email</label>
-                                        <input type="text" value={selected.integrations?.calendar_id || ''} onChange={(e) => { setSelected(prev => ({ ...prev, integrations: { ...prev.integrations, calendar_id: e.target.value } })); }} placeholder="e.g. clinic@gmail.com" className={IC} />
-                                    </div>
-                                </div>
-                                <div>
-                                    <label className={LC}>Booking API Key (Cal.com)</label>
-                                    <div className="relative">
-                                        <KeyRound size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-mercury/30" />
-                                        <input type="password" value={selected.integrations?.calendar_api_key || ''} onChange={(e) => { setSelected(prev => ({ ...prev, integrations: { ...prev.integrations, calendar_api_key: e.target.value } })); }} placeholder="Enter new key to replace" className={IC + " pl-9 font-mono"} />
-                                    </div>
-                                    <p className="text-[10px] text-mercury/30 mt-1">
-                                        {selected.integrations?.has_calendar_key ? '✅ Key configured (encrypted) — enter a new value to replace.' : 'Not configured.'}
-                                    </p>
-                                </div>
-                                <div>
-                                    <label className={LC}>Event Type ID (Cal.com)</label>
-                                    <div className="relative">
-                                        <Hash size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-mercury/30" />
-                                        <input type="text" value={selected.integrations?.event_type_id || ''} onChange={(e) => { setSelected(prev => ({ ...prev, integrations: { ...prev.integrations, event_type_id: e.target.value } })); }} placeholder="e.g. 123456" className={IC + " pl-9 font-mono"} />
-                                    </div>
-                                </div>
-                            </div>
+                        {tab === 'conversations' && <Conversations logs={logs} loading={logsLoading} onRefresh={() => fetchLogs(selected.id)} />}
+                    </div>
 
-                            <div className="clinical-panel p-6 flex items-center justify-between">
-                                <div className="flex items-center gap-4">
-                                    <div className="flex items-center gap-3">
-                                        <div className={`w-3 h-3 rounded-full ${selected.active ? 'bg-green-400 shadow-[0_0_8px_rgba(74,222,128,0.4)]' : 'bg-red-400'}`} />
-                                        <span className="text-sm font-medium">{selected.active ? 'Active' : 'Inactive'}</span>
-                                    </div>
-                                    <div className="text-xs text-mercury/40 border-l border-mercury/20 pl-4">ID: {selected.id}</div>
-                                </div>
-                                <button onClick={updateAgent} disabled={saving} className="bg-archytech-violet text-white px-6 py-2.5 rounded-xl text-sm font-bold hover:bg-archytech-violet/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 shadow-[0_0_20px_rgba(139,92,246,0.3)]">
-                                    {saving ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
-                                    {saving ? 'Saving...' : 'Save Changes'}
-                                </button>
-                            </div>
-
-                            {/* Call Logs */}
-                            <div className="clinical-panel p-6 space-y-4">
-                                <div className="flex items-center justify-between mb-4">
-                                    <h3 className="text-xs uppercase tracking-widest text-mercury/50 font-semibold flex items-center gap-2"><MessageSquare size={14} /> Call Logs & Transcripts</h3>
-                                    <button onClick={() => fetchLogs(selected.id)} disabled={logsLoading} className="text-xs text-archytech-violet hover:text-archytech-violet/80 underline flex items-center gap-1">
-                                        {logsLoading ? <Loader2 size={12} className="animate-spin" /> : <Clock size={12} />} Refresh
-                                    </button>
-                                </div>
-                                {logsLoading && logs.length === 0 ? (
-                                    <div className="flex justify-center py-6 text-mercury/40"><Loader2 size={16} className="animate-spin" /></div>
-                                ) : logs.length === 0 ? (
-                                    <div className="text-center py-8 text-mercury/40 text-sm">No conversations recorded yet.</div>
-                                ) : (
-                                    <div className="space-y-4 max-h-96 overflow-y-auto pr-2 custom-scrollbar">
-                                        {logs.map((log) => (
-                                            <div key={log.id} className="bg-white/5 border border-white/5 p-4 rounded-xl space-y-3">
-                                                <div className="flex items-center justify-between text-xs text-mercury/40 mb-1 border-b border-white/5 pb-2">
-                                                    <span>{new Date(log.timestamp).toLocaleString()}</span>
-                                                    <span className="uppercase tracking-widest text-[9px] bg-white/5 px-2 py-0.5 rounded-full">{log.channel}</span>
-                                                </div>
-                                                {log.caller_text && <div className="flex flex-col items-end"><span className="text-[10px] uppercase text-mercury/40 mb-1">User</span><span className="text-sm bg-archytech-violet/20 text-archytech-violet px-3 py-2 rounded-xl rounded-tr-sm max-w-[85%]">{log.caller_text}</span></div>}
-                                                {log.agent_text && <div className="flex flex-col items-start mt-2"><span className="text-[10px] uppercase text-mercury/40 mb-1">Agent</span><span className="text-sm bg-white/10 text-mercury px-3 py-2 rounded-xl rounded-tl-sm max-w-[85%]">{log.agent_text}</span></div>}
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    )}
-                </section>
-            </div>
-        </main>
+                    <SaveBar visible={dirty} saving={saving} onSave={updateAgent} onDiscard={() => setSelected(JSON.parse(original))} />
+                </div>
+            )}
+        </AppShell>
     );
 }

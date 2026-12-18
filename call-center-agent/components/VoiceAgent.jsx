@@ -1,7 +1,8 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
-import { Mic, Square, Volume2, VolumeX, MessageSquare } from 'lucide-react';
+import { Mic, PhoneOff, Volume2, VolumeX } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
+import Orb from '@/components/brand/Orb';
 
 const EXAMPLE_PROMPTS = {
     en: [
@@ -34,9 +35,11 @@ export default function VoiceAgent({ slug = 'yo-te-cuido', parentInstructions = 
     const nextAudioTimeRef = useRef(0);
     const timerRef = useRef(null);
     
-    // Waveform visualization refs
-    const canvasRef = useRef(null);
+    // Audio level meters: the orb follows whoever is speaking
     const analyserRef = useRef(null);
+    const outAnalyserRef = useRef(null);
+    const levelRef = useRef(0);
+    const speakingRef = useRef(null);
     const rafRef = useRef(null);
     const recognitionRef = useRef(null);
     const currentAgentTextRef = useRef('');
@@ -161,7 +164,14 @@ export default function VoiceAgent({ slug = 'yo-te-cuido', parentInstructions = 
         };
         fetchConfig();
 
-        return () => stopAgent();
+        // Unmount: release the mic, socket and timers (no state updates needed).
+        return () => {
+            wsRef.current?.close();
+            processorRef.current?.disconnect();
+            streamRef.current?.getTracks().forEach((t) => t.stop());
+            clearInterval(timerRef.current);
+            cancelAnimationFrame(rafRef.current);
+        };
     }, [slug, parentInstructions]);
 
     const addMessage = (role, text) => {
@@ -184,6 +194,11 @@ export default function VoiceAgent({ slug = 'yo-te-cuido', parentInstructions = 
         // Initialize Audio Contexts immediately on user gesture
         if (!outputAudioCtxRef.current) {
             outputAudioCtxRef.current = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+        }
+        if (!outAnalyserRef.current) {
+            outAnalyserRef.current = outputAudioCtxRef.current.createAnalyser();
+            outAnalyserRef.current.fftSize = 512;
+            outAnalyserRef.current.connect(outputAudioCtxRef.current.destination);
         }
         if (!audioCtxRef.current) {
             audioCtxRef.current = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
@@ -241,7 +256,7 @@ export default function VoiceAgent({ slug = 'yo-te-cuido', parentInstructions = 
             setHandoffRequested(false);
             
             timerRef.current = setInterval(() => setDuration(d => d + 1), 1000);
-            drawViz();
+            startMeter();
 
             // Start streaming mic audio to Gemini
             processorRef.current.onaudioprocess = (e) => {
@@ -344,7 +359,7 @@ export default function VoiceAgent({ slug = 'yo-te-cuido', parentInstructions = 
 
                                 const source = outputAudioCtxRef.current.createBufferSource();
                                 source.buffer = audioBuffer;
-                                source.connect(outputAudioCtxRef.current.destination);
+                                source.connect(outAnalyserRef.current || outputAudioCtxRef.current.destination);
                                 
                                 const currentTime = outputAudioCtxRef.current.currentTime;
                                 if (nextAudioTimeRef.current < currentTime) {
@@ -447,7 +462,7 @@ export default function VoiceAgent({ slug = 'yo-te-cuido', parentInstructions = 
         timerRef.current = null;
         nextAudioTimeRef.current = 0;
 
-        drawIdle();
+        stopMeter();
     };
 
     const toggleSound = async () => {
@@ -463,55 +478,32 @@ export default function VoiceAgent({ slug = 'yo-te-cuido', parentInstructions = 
         }
     };
 
-    // --- Visualization Canvas Drawing ---
-    const drawViz = () => {
-        if (!analyserRef.current || !canvasRef.current || !active) return;
-        const c = canvasRef.current;
-        const ctx = c.getContext('2d');
-        const w = c.width = c.offsetWidth * 2;
-        const h = c.height = c.offsetHeight * 2;
-        const len = analyserRef.current.frequencyBinCount;
-        const data = new Uint8Array(len);
-
-        const draw = () => {
-            if (!active) return;
-            rafRef.current = requestAnimationFrame(draw);
-            analyserRef.current.getByteFrequencyData(data);
-            ctx.clearRect(0, 0, w, h);
-            const bw = (w / len) * 2.5;
-            let x = 0;
-            for (let i = 0; i < len; i++) {
-                const v = data[i] / 255;
-                const bh = v * h * 0.7;
-                ctx.fillStyle = `rgba(139,92,246,${.2 + v * .8})`;
-                ctx.beginPath();
-                ctx.roundRect(x, (h - bh) / 2, bw - 2, bh || 2, 2);
-                ctx.fill();
-                x += bw;
-            }
+    // --- Level meter: drives the orb from mic and agent audio ---
+    const startMeter = () => {
+        cancelAnimationFrame(rafRef.current);
+        const mic = new Uint8Array(256);
+        const out = new Uint8Array(512);
+        const rms = (an, buf) => {
+            if (!an) return 0;
+            an.getByteTimeDomainData(buf);
+            let sum = 0;
+            for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+            return Math.sqrt(sum / buf.length);
         };
-        draw();
+        const tick = () => {
+            const agent = Math.min(1, rms(outAnalyserRef.current, out) * 5);
+            const user = Math.min(1, rms(analyserRef.current, mic) * 4);
+            levelRef.current = Math.max(agent, user * 0.45, 0.08);
+            if (speakingRef.current) speakingRef.current.textContent = agent > 0.06 ? 'Speaking' : 'Listening';
+            rafRef.current = requestAnimationFrame(tick);
+        };
+        rafRef.current = requestAnimationFrame(tick);
     };
 
-    const drawIdle = () => {
-        if (!canvasRef.current) return;
-        const c = canvasRef.current;
-        const ctx = c.getContext('2d');
-        const w = c.width = c.offsetWidth * 2;
-        const h = c.height = c.offsetHeight * 2;
-        ctx.clearRect(0, 0, w, h);
-        const n = 50, bw = w / n;
-        for (let i = 0; i < n; i++) {
-            ctx.fillStyle = 'rgba(139,92,246,.08)';
-            ctx.beginPath();
-            ctx.roundRect(i * bw + 1, (h - 2) / 2, bw - 3, 2, 1);
-            ctx.fill();
-        }
+    const stopMeter = () => {
+        cancelAnimationFrame(rafRef.current);
+        levelRef.current = 0;
     };
-
-    useEffect(() => {
-        drawIdle();
-    }, []);
 
     const formatTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     const isSpanish = (config?.primary_lang || '').toLowerCase().startsWith('es');
@@ -528,116 +520,96 @@ export default function VoiceAgent({ slug = 'yo-te-cuido', parentInstructions = 
         chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }, [messages]);
 
+    const examples = EXAMPLE_PROMPTS[isSpanish ? 'es' : 'en'];
+    const talking = messages.length > 0;
+    const statusTone = active ? 'bg-ok' : /error|denied/i.test(status) ? 'bg-bad' : 'bg-ink-mute';
+
     return (
-        <div className="flex flex-col h-screen text-mercury bg-obsidian font-sans overflow-hidden relative">
-            {/* Ambient Background Orbs */}
-            <div className="absolute top-[-20%] left-[-10%] w-[50%] h-[50%] bg-violet-600/20 rounded-full blur-[120px] pointer-events-none" />
-            <div className="absolute bottom-[-10%] right-[-10%] w-[60%] h-[60%] bg-blue-600/10 rounded-full blur-[120px] pointer-events-none" />
-            
-            {/* Topbar — compact */}
-            <header className="flex justify-between items-center z-10 w-full px-4 py-2 border-b border-white/5 bg-obsidian/80 backdrop-blur-md">
-                <div className="flex items-center gap-2">
-                    <div className="p-1.5 bg-violet-500/20 text-archytech-violet rounded-lg">
-                        <Mic size={16} />
-                    </div>
-                    <div>
-                        <h1 className="text-sm font-semibold tracking-wide">{config?.business_name || 'Voice Agent'}</h1>
-                    </div>
+        <div className="relative flex h-[100svh] flex-col overflow-hidden bg-canvas text-ink">
+            <div aria-hidden className="pointer-events-none absolute left-1/2 top-[18%] h-[70%] w-[140%] -translate-x-1/2 bg-[radial-gradient(closest-side,rgba(92,60,230,.16),transparent)]" />
+
+            {/* Top bar */}
+            <header className="relative z-10 flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
+                <div className="min-w-0">
+                    <h1 className="truncate text-sm font-medium">{config?.business_name || 'Voice assistant'}</h1>
+                    <p className="flex items-center gap-1.5 text-[11px] text-ink-mute">
+                        <span className={`dot ${statusTone}`} />
+                        {active ? <span ref={speakingRef}>Listening</span> : status === 'Ready' ? (isSpanish ? 'Listo para hablar' : 'Ready to talk') : status}
+                        {active && <span className="font-mono num">· {formatTime(duration)}</span>}
+                    </p>
                 </div>
-                <div className="flex items-center gap-3">
-                    <button onClick={toggleSound} className="text-gray-400 hover:text-white transition-colors">
-                        {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-                    </button>
-                    <div className="flex items-center gap-1.5 bg-white/5 px-2.5 py-1 rounded-full border border-white/5">
-                        <div className={`w-1.5 h-1.5 rounded-full ${active ? 'bg-red-500 animate-pulse' : 'bg-green-500'}`} />
-                        <span className="text-[10px] text-gray-300 uppercase tracking-wider font-medium">{status}</span>
-                        {active && <span className="text-[10px] text-gray-500 font-mono ml-1">{formatTime(duration)}</span>}
-                    </div>
-                </div>
+                <button onClick={toggleSound} className="btn btn-ghost btn-icon" aria-label={muted ? 'Turn sound on' : 'Mute'}>
+                    {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
+                </button>
             </header>
 
-            {/* Chat Window — takes up all available space */}
-            <main className="flex-1 z-10 overflow-y-auto px-4 py-4">
-                <div className="max-w-2xl mx-auto space-y-4 flex flex-col">
-                    {messages.length === 0 ? (
-                        <div className="m-auto text-center py-20 max-w-sm">
-                            <MessageSquare size={40} className="mx-auto mb-3 opacity-30" />
-                            <p className="text-sm opacity-30 mb-6">Tap the microphone to start a conversation</p>
-                            {!active && (
-                                <div className="flex flex-wrap justify-center gap-2">
-                                    {EXAMPLE_PROMPTS[isSpanish ? 'es' : 'en'].map((p) => (
-                                        <button
-                                            key={p.text}
-                                            onClick={() => toggleAgent(p.text)}
-                                            className="text-xs text-mercury/60 bg-white/5 hover:bg-archytech-violet/20 hover:text-mercury border border-white/10 hover:border-archytech-violet/30 rounded-full px-3.5 py-2 transition-colors"
-                                        >
-                                            {p.label}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    ) : (
-                        messages.map((m) => (
-                            <div key={m.id} className={`flex flex-col max-w-[80%] ${
-                                m.role === 'customer' || m.role === 'user' 
-                                    ? 'self-end items-end' 
-                                    : 'self-start items-start'
-                            }`}>
-                                <span className="text-[10px] text-gray-500 uppercase tracking-widest mb-1 px-1">
-                                    {m.role === 'agent' ? 'AI' : 'You'}
-                                </span>
-                                <div className={`px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${
-                                    m.role === 'agent' 
-                                        ? 'bg-white/10 text-mercury rounded-tl-sm' 
-                                        : 'bg-archytech-violet rounded-tr-sm text-mercury'
-                                }`}>
-                                    {m.text}
-                                </div>
-                            </div>
-                        ))
-                    )}
-                    <div ref={chatEndRef} />
+            {/* Orb + transcript */}
+            <main className="relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto px-4">
+                <div className={`mx-auto shrink-0 transition-[width,margin] duration-500 ${talking ? 'mt-3 w-[112px]' : 'mt-[6vh] w-[min(62vw,250px)]'}`}>
+                    <Orb levelRef={levelRef} follow={false} label="Voice assistant" />
                 </div>
+
+                {!talking ? (
+                    <div className="mx-auto max-w-sm pb-6 text-center animate-fade">
+                        <p className="display text-[1.7rem] leading-tight">{isSpanish ? '¿En qué le ayudo?' : 'How can I help?'}</p>
+                        <p className="mt-1.5 text-sm text-ink-mute">{isSpanish ? 'Toque el micrófono o elija una pregunta.' : 'Tap the microphone, or pick a question.'}</p>
+                        {!active && (
+                            <div className="mt-5 flex flex-wrap justify-center gap-2">
+                                {examples.map((p) => (
+                                    <button key={p.text} onClick={() => toggleAgent(p.text)} className="btn btn-secondary btn-sm">
+                                        {p.label}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                ) : (
+                    <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 py-4">
+                        {messages.map((m) => {
+                            const mine = m.role === 'customer' || m.role === 'user';
+                            return (
+                                <div key={m.id} className={`flex max-w-[85%] flex-col animate-rise ${mine ? 'items-end self-end' : 'items-start self-start'}`}>
+                                    <div
+                                        className={`rounded-2xl px-3.5 py-2.5 text-[0.9rem] leading-relaxed ${
+                                            mine ? 'rounded-tr-md bg-white/[0.07] text-ink' : 'rounded-tl-md border border-violet/20 bg-violet/[0.08] text-ink'
+                                        }`}
+                                    >
+                                        {m.text}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                        <div ref={chatEndRef} />
+                    </div>
+                )}
             </main>
 
-            {/* Human handoff banner — shown when the agent flags this conversation */}
+            {/* Human handoff */}
             {handoffRequested && (
-                <div className="z-10 px-4 py-2.5 bg-amber-500/10 border-t border-amber-500/20 text-amber-200 text-xs flex items-center justify-center gap-2 text-center">
-                    <span>This conversation has been flagged for our team to follow up.</span>
+                <div className="relative z-10 flex flex-wrap items-center justify-center gap-2 border-t border-warn/20 bg-warn/[0.07] px-4 py-2.5 text-center text-xs text-warn">
+                    <span>{isSpanish ? 'Nuestro equipo le dará seguimiento.' : 'Our team will follow up on this conversation.'}</span>
                     {config?.phone_number && (
-                        <a href={`tel:${config.phone_number}`} className="underline font-semibold whitespace-nowrap">
-                            Call {config.phone_number} now
+                        <a href={`tel:${config.phone_number}`} className="font-semibold underline underline-offset-2">
+                            {isSpanish ? 'Llamar' : 'Call'} {config.phone_number}
                         </a>
                     )}
                 </div>
             )}
 
-            {/* Mic Control Strip — compact at bottom, shrinks further when active */}
-            <footer className={`z-10 border-t border-white/5 bg-obsidian/80 backdrop-blur-md flex flex-col items-center justify-center relative transition-all duration-300 ${
-                active ? 'py-3' : 'py-6'
-            }`}>
-                {/* Waveform canvas — only visible when active */}
-                {active && (
-                    <canvas ref={canvasRef} className="absolute inset-x-0 top-0 bottom-0 w-full h-full opacity-40 pointer-events-none" />
-                )}
-                
-                <div className="flex items-center gap-4 relative z-10">
-                    <button 
-                        onClick={() => toggleAgent()}
-                        className={`relative flex items-center justify-center rounded-full transition-all duration-300 ${
-                            active 
-                                ? 'w-12 h-12 bg-red-500/20 text-red-400 hover:bg-red-500/30 ring-1 ring-red-500/50' 
-                                : 'w-16 h-16 bg-archytech-violet text-mercury hover:scale-105 shadow-[0_0_40px_rgba(139,92,246,0.5)]'
-                        }`}
-                    >
-                        {active ? <Square fill="currentColor" size={18} /> : <Mic size={28} />}
-                        {active && <div className="absolute inset-0 rounded-full border border-red-500/50 animate-ping opacity-50" />}
-                    </button>
-                    {!active && (
-                        <span className="text-xs text-gray-400 tracking-wide">Tap to start</span>
-                    )}
-                </div>
+            {/* Controls */}
+            <footer className="relative z-10 flex flex-col items-center justify-center gap-2 border-t border-line px-4 py-4">
+                <button
+                    onClick={() => toggleAgent()}
+                    aria-label={active ? 'End conversation' : 'Start talking'}
+                    className={`relative grid place-items-center rounded-full transition-[transform,background-color,width,height] duration-300 active:scale-95 ${
+                        active
+                            ? 'h-12 w-12 border border-bad/30 bg-bad/15 text-bad hover:bg-bad/25'
+                            : 'h-16 w-16 bg-[linear-gradient(180deg,#8f6dff,#6c4ef2)] text-white shadow-[inset_0_1px_0_rgba(255,255,255,.25),0_14px_30px_-12px_rgba(76,44,190,.9)] hover:scale-105'
+                    }`}
+                >
+                    {active ? <PhoneOff size={18} /> : <Mic size={26} />}
+                </button>
+                <span className="text-[11px] text-ink-mute">{active ? (isSpanish ? 'Toque para terminar' : 'Tap to end') : isSpanish ? 'Toque para hablar' : 'Tap to talk'}</span>
             </footer>
         </div>
     );

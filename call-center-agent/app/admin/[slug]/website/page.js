@@ -1,7 +1,9 @@
 'use client';
 import { useState, useEffect, useCallback, useRef, use } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Loader2, Sparkles, Globe, ImageIcon, AlertTriangle, CheckCircle2, ExternalLink, Plus, Trash2, RefreshCw, Save, X } from 'lucide-react';
+import { ArrowLeft, Loader2, Sparkles, Globe, ImageIcon, AlertTriangle, CheckCircle2, ExternalLink, Plus, Trash2, RefreshCw, Save, X, Palette, Type } from 'lucide-react';
+import { CrownMark } from '@/components/brand/Brand';
+import { GateScreen } from '@/components/app/ui';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '@/lib/firebase/client';
 import { siteVars } from '@/components/sites/ClinicTemplate';
@@ -12,10 +14,10 @@ import { PALETTES, IMAGE_SLOTS, slotsFor } from '@/lib/sites/schema';
 // ═══════════════════════════════════════════════════════════════════════════
 // WEBSITE BUILDER — generate, edit and publish the business's talking site
 // ═══════════════════════════════════════════════════════════════════════════
-const IC = "w-full bg-obsidian border border-border-clinical rounded-lg px-3 py-2 text-sm text-mercury focus:border-archytech-violet/50 focus:outline-none placeholder:text-mercury/20";
-const LC = "block text-[11px] text-mercury/50 mb-1 font-medium uppercase tracking-wider";
-const CARD = "rounded-xl border border-border-clinical bg-white/[0.02] p-5";
-const H = "text-xs uppercase tracking-widest text-mercury/60 !font-semibold mb-4 flex items-center gap-2";
+const IC = "field";
+const LC = "field-label";
+const CARD = "panel p-5";
+const H = "mb-4 flex items-center gap-2 text-[0.95rem] font-medium text-ink";
 
 const LISTS = {
     services: { label: 'Services', fields: [['name', 'Service'], ['description', 'One-line description']], max: 8 },
@@ -215,16 +217,9 @@ export default function WebsiteBuilder({ params }) {
         setBusy('');
     };
 
-    if (loading) {
-        return <main className="min-h-screen bg-obsidian text-mercury flex items-center justify-center"><Loader2 className="animate-spin text-archytech-violet" /></main>;
-    }
+    if (loading) return <GateScreen state="checking" />;
     if (denied || !site) {
-        return (
-            <main className="min-h-screen bg-obsidian text-mercury flex flex-col items-center justify-center gap-4 p-6 text-center">
-                <p className="text-sm text-mercury/60">You need to sign in with an account that manages this business.</p>
-                <Link href="/portal" className="text-archytech-violet text-sm">Go to sign in</Link>
-            </main>
-        );
+        return <GateScreen state="denied" title="Sign in to edit" body="You need to sign in with an account that manages this business." />;
     }
 
     const c = site.content || {};
@@ -232,25 +227,26 @@ export default function WebsiteBuilder({ params }) {
     const liveUrl = `/s/${business.slug}`;
 
     return (
-        <main className="min-h-screen bg-obsidian text-mercury font-sans">
-            <header className="sticky top-0 z-30 bg-obsidian/90 backdrop-blur border-b border-border-clinical px-5 py-3 flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3 min-w-0">
-                    <Link href={`/admin/${slug}`} className="p-2 rounded-lg hover:bg-white/5" aria-label="Back to agent settings"><ArrowLeft size={18} /></Link>
-                    <div className="min-w-0">
-                        <h1 className="text-base !font-bold truncate">{business.name} · Website</h1>
-                        <p className="text-[11px] text-mercury/50 flex items-center gap-1.5">
-                            <span className={`w-1.5 h-1.5 rounded-full ${site.published ? 'bg-green-400' : 'bg-amber-400'}`} />
+        <main className="min-h-screen bg-canvas text-ink">
+            <header className="sticky top-0 z-30 flex h-[61px] items-center justify-between gap-4 border-b border-line bg-canvas/85 px-4 backdrop-blur-xl sm:px-5">
+                <div className="flex min-w-0 items-center gap-2">
+                    <Link href={`/admin/${slug}`} className="btn btn-ghost btn-icon" aria-label="Back to the dashboard"><ArrowLeft size={18} /></Link>
+                    <CrownMark size={22} className="hidden sm:block" />
+                    <div className="min-w-0 sm:ml-1">
+                        <h1 className="truncate text-[0.95rem] font-medium">{business.name} <span className="text-ink-mute">· Website</span></h1>
+                        <p className="flex items-center gap-1.5 text-[11px] text-ink-mute">
+                            <span className={`dot ${site.published ? 'bg-ok' : 'bg-warn'}`} />
                             {site.published ? 'Published' : 'Draft, not public'}{dirty ? ' · unsaved changes' : ''}
                         </p>
                     </div>
                 </div>
                 <div className="flex items-center gap-2">
                     {site.published && (
-                        <a href={liveUrl} target="_blank" rel="noopener noreferrer" className="hidden sm:inline-flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg border border-border-clinical hover:bg-white/5">
+                        <a href={liveUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm hidden sm:inline-flex">
                             <ExternalLink size={14} /> View live
                         </a>
                     )}
-                    <button onClick={onSave} disabled={!dirty || !!busy} className="inline-flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg bg-archytech-violet/15 text-archytech-violet border border-archytech-violet/30 disabled:opacity-40">
+                    <button onClick={onSave} disabled={!dirty || !!busy} className="btn btn-primary btn-sm">
                         {busy === 'save' ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Save
                     </button>
                 </div>
@@ -258,7 +254,7 @@ export default function WebsiteBuilder({ params }) {
 
             <div className="grid lg:grid-cols-[440px_1fr]">
                 {/* ── Controls ───────────────────────────────────────── */}
-                <aside className="p-5 space-y-5 lg:h-[calc(100vh-61px)] lg:overflow-y-auto border-r border-border-clinical">
+                <aside className="space-y-4 border-r border-line p-4 sm:p-5 lg:h-[calc(100vh-61px)] lg:overflow-y-auto">
                     <section className={CARD}>
                         <h2 className={H}><Sparkles size={14} /> Build from the business</h2>
                         <div className="space-y-3">
@@ -278,20 +274,20 @@ export default function WebsiteBuilder({ params }) {
                                         <option value="es">Español</option>
                                     </select>
                                 </label>
-                                <button onClick={onGenerate} disabled={!!busy} className="flex-1 inline-flex items-center justify-center gap-2 text-sm !font-semibold px-4 py-2.5 rounded-lg bg-archytech-violet text-white disabled:opacity-50">
+                                <button onClick={onGenerate} disabled={!!busy} className="btn btn-live flex-1">
                                     {busy === 'generate' ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
                                     {hasContent ? 'Regenerate' : 'Generate site'}
                                 </button>
                             </div>
-                            <p className="text-[11px] text-mercury/40">Uses only facts from the website and this agent&apos;s profile. Missing facts stay empty instead of being made up.</p>
+                            <p className="field-hint">Uses only facts from the website and this agent&apos;s profile. Missing facts stay empty instead of being made up.</p>
                         </div>
                         {steps.length > 0 && (
                             <ul className="mt-4 space-y-2">
                                 {steps.map((s) => (
-                                    <li key={s.id} className="flex items-start gap-2 text-xs text-mercury/80">
-                                        {s.state === 'working' && <Loader2 size={14} className="animate-spin text-archytech-violet shrink-0 mt-px" />}
-                                        {s.state === 'done' && <CheckCircle2 size={14} className="text-green-400 shrink-0 mt-px" />}
-                                        {s.state === 'error' && <AlertTriangle size={14} className="text-red-400 shrink-0 mt-px" />}
+                                    <li key={s.id} className="flex items-start gap-2 text-xs text-ink-soft">
+                                        {s.state === 'working' && <Loader2 size={14} className="animate-spin text-violet shrink-0 mt-px" />}
+                                        {s.state === 'done' && <CheckCircle2 size={14} className="text-ok shrink-0 mt-px" />}
+                                        {s.state === 'error' && <AlertTriangle size={14} className="text-bad shrink-0 mt-px" />}
                                         {s.label}
                                     </li>
                                 ))}
@@ -300,9 +296,9 @@ export default function WebsiteBuilder({ params }) {
                     </section>
 
                     {site.warnings?.length > 0 && (
-                        <section className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-4">
-                            <h2 className="text-xs uppercase tracking-widest text-amber-300 !font-semibold mb-2 flex items-center gap-2"><AlertTriangle size={14} /> Check these</h2>
-                            <ul className="list-disc pl-5 space-y-1 text-xs text-amber-100/80">
+                        <section className="rounded-2xl border border-warn/25 bg-warn/[0.06] p-4">
+                            <h2 className="mb-2 flex items-center gap-2 text-sm font-medium text-warn"><AlertTriangle size={14} /> Check these before publishing</h2>
+                            <ul className="list-disc space-y-1 pl-5 text-xs leading-relaxed text-ink-soft">
                                 {site.warnings.map((w, i) => <li key={i}>{w}</li>)}
                             </ul>
                         </section>
@@ -311,7 +307,8 @@ export default function WebsiteBuilder({ params }) {
                     <section className={CARD}>
                         <h2 className={H}><ImageIcon size={14} /> Photos · Nano Banana 3{imageProvider === 'flow' ? ' via Google Flow' : ''}</h2>
                         {imageProvider === 'flow' && (
-                            <p className={`mb-4 text-[11px] rounded-md px-3 py-2 border ${renderer?.flow_ready ? 'border-green-400/30 text-green-200/80 bg-green-400/5' : 'border-amber-400/30 text-amber-100/80 bg-amber-400/5'}`}>
+                            <p className={`mb-4 flex items-start gap-2 rounded-xl border px-3 py-2 text-xs leading-relaxed ${renderer?.flow_ready ? 'border-ok/25 bg-ok/[0.06] text-ink-soft' : 'border-warn/25 bg-warn/[0.06] text-ink-soft'}`}>
+                                <span className={`dot mt-[5px] ${renderer?.flow_ready ? 'bg-ok' : 'bg-warn'}`} />
                                 {renderer?.flow_ready
                                     ? 'Google Flow renderer is online.'
                                     : renderer?.online
@@ -325,11 +322,11 @@ export default function WebsiteBuilder({ params }) {
                                 const rendering = photoState[slot] === 'working' || job?.status === 'queued' || job?.status === 'working';
                                 return (
                                 <div key={slot} className="flex gap-3">
-                                    <div className="w-24 h-16 shrink-0 rounded-md overflow-hidden bg-white/5 border border-border-clinical flex items-center justify-center">
+                                    <div className="flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-[repeating-conic-gradient(rgba(255,255,255,.04)_0%_25%,transparent_0%_50%)] bg-[length:12px_12px]">
                                         {rendering
-                                            ? <Loader2 size={16} className="animate-spin text-archytech-violet" />
+                                            ? <Loader2 size={16} className="animate-spin text-violet" />
                                             // eslint-disable-next-line @next/next/no-img-element
-                                            : site.images?.[slot] ? <img src={site.images[slot]} alt="" className="w-full h-full object-cover" /> : <ImageIcon size={16} className="text-mercury/20" />}
+                                            : site.images?.[slot] ? <img src={site.images[slot]} alt="" className={`h-full w-full ${def.cutout ? 'object-contain' : 'object-cover'}`} /> : <ImageIcon size={16} className="text-ink-mute/50" />}
                                     </div>
                                     <div className="flex-1 min-w-0">
                                         <div className="flex items-center justify-between mb-1">
@@ -337,7 +334,7 @@ export default function WebsiteBuilder({ params }) {
                                             <button
                                                 onClick={() => makePhoto(slot, site.image_prompts?.[slot])}
                                                 disabled={rendering || !site.image_prompts?.[slot]}
-                                                className="text-[11px] inline-flex items-center gap-1 text-archytech-violet disabled:opacity-40"
+                                                className="btn btn-ghost btn-sm -mr-2 h-7 px-2 text-xs"
                                             >
                                                 <RefreshCw size={12} /> {site.images?.[slot] ? 'Redo' : 'Create'}
                                             </button>
@@ -349,9 +346,9 @@ export default function WebsiteBuilder({ params }) {
                                             value={site.image_prompts?.[slot] || ''}
                                             onChange={(e) => { setSite((s) => ({ ...s, image_prompts: { ...(s.image_prompts || {}), [slot]: e.target.value } })); setDirty(true); }}
                                         />
-                                        {job?.status === 'queued' && <p className="mt-1 text-[11px] text-mercury/50">Waiting in the Google Flow queue…</p>}
-                                        {job?.status === 'working' && <p className="mt-1 text-[11px] text-archytech-violet">Rendering in Google Flow…</p>}
-                                        {job?.status === 'failed' && <p className="mt-1 text-[11px] text-red-300">Render failed: {job.error || 'unknown error'}. Press Redo to try again.</p>}
+                                        {job?.status === 'queued' && <p className="mt-1 text-[11px] text-ink-mute">Waiting in the Google Flow queue…</p>}
+                                        {job?.status === 'working' && <p className="mt-1 text-[11px] text-violet">Rendering in Google Flow…</p>}
+                                        {job?.status === 'failed' && <p className="mt-1 text-[11px] text-bad">Render failed: {job.error || 'unknown error'}. Press Redo to try again.</p>}
                                     </div>
                                 </div>
                                 );
@@ -360,40 +357,40 @@ export default function WebsiteBuilder({ params }) {
                     </section>
 
                     <section className={CARD}>
-                        <h2 className={H}>Style</h2>
+                        <h2 className={H}><Palette size={15} className="text-ink-soft" /> Style</h2>
                         <div className="grid grid-cols-2 gap-2 mb-5">
                             {[['depth', 'Depth', 'Layered 3D-look hero that moves as you scroll'], ['clinic', 'Classic', 'Clean one-page layout with a photo hero']].map(([id, name, desc]) => (
                                 <button
                                     key={id}
                                     onClick={() => { setSite((s) => ({ ...s, template: id })); setDirty(true); }}
-                                    className={`text-left rounded-lg border p-3 ${site.template === id ? 'border-archytech-violet bg-archytech-violet/10' : 'border-border-clinical hover:bg-white/5'}`}
+                                    className={`rounded-xl border p-3 text-left ${site.template === id ? 'border-line-strong bg-white/[0.07] shadow-[inset_0_1px_0_rgba(255,255,255,.06)]' : 'border-line hover:bg-white/[0.03]'}`}
                                 >
-                                    <span className="block text-sm !font-semibold">{name}</span>
-                                    <span className="block text-[11px] text-mercury/50 mt-0.5">{desc}</span>
+                                    <span className="block text-sm font-medium text-ink">{name}</span>
+                                    <span className="mt-0.5 block text-[11px] leading-snug text-ink-mute">{desc}</span>
                                 </button>
                             ))}
                         </div>
-                        <h2 className={H}>Colors</h2>
+                        <h2 className={`${H} mt-1`}>Colors</h2>
                         <div className="flex flex-wrap gap-2">
                             {Object.entries(PALETTES).map(([name, p]) => (
                                 <button
                                     key={name}
                                     onClick={() => { setSite((s) => ({ ...s, palette: name })); setDirty(true); }}
-                                    className={`flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs capitalize ${site.palette === name ? 'border-archytech-violet text-mercury' : 'border-border-clinical text-mercury/60'}`}
+                                    className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs capitalize ${site.palette === name ? 'border-line-strong bg-white/[0.07] text-ink' : 'border-line text-ink-soft hover:bg-white/[0.03]'}`}
                                 >
-                                    <span className="w-3.5 h-3.5 rounded-full" style={{ background: p.accent }} /> {name}
+                                    <span className="h-3.5 w-3.5 rounded-full shadow-[inset_0_0_0_1px_rgba(255,255,255,.2)]" style={{ background: p.accent }} /> {name}
                                 </button>
                             ))}
                         </div>
                     </section>
 
                     <section className={CARD}>
-                        <h2 className={H}>Text</h2>
+                        <h2 className={H}><Type size={15} className="text-ink-soft" /> Text</h2>
                         <div className="space-y-2">
                             {GROUPS.map(([title, fields, list]) => (
-                                <div key={title} className="border border-border-clinical rounded-lg">
-                                    <button onClick={() => setOpenGroup(openGroup === title ? '' : title)} className="w-full flex justify-between items-center px-3 py-2.5 text-sm text-left">
-                                        {title}<span className="text-mercury/40">{openGroup === title ? '−' : '+'}</span>
+                                <div key={title} className={`rounded-xl border ${openGroup === title ? 'border-line-strong bg-white/[0.02]' : 'border-line'}`}>
+                                    <button onClick={() => setOpenGroup(openGroup === title ? '' : title)} className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm text-ink">
+                                        {title}<span className={`text-ink-mute transition-transform ${openGroup === title ? 'rotate-45' : ''}`}>+</span>
                                     </button>
                                     {openGroup === title && (
                                         <div className="px-3 pb-3 space-y-3">
@@ -410,11 +407,11 @@ export default function WebsiteBuilder({ params }) {
                                                                     <input key={f} className={IC + ' text-xs'} placeholder={ph} value={item[f] || ''} onChange={(e) => setListItem(list, i, f, e.target.value)} />
                                                                 ))}
                                                             </div>
-                                                            <button onClick={() => removeListItem(list, i)} className="p-2 text-mercury/40 hover:text-red-400" aria-label="Remove"><Trash2 size={14} /></button>
+                                                            <button onClick={() => removeListItem(list, i)} className="btn btn-ghost btn-icon btn-sm text-ink-mute hover:text-bad" aria-label="Remove"><Trash2 size={14} /></button>
                                                         </div>
                                                     ))}
                                                     {(c[list] || []).length < LISTS[list].max && (
-                                                        <button onClick={() => addListItem(list)} className="text-xs inline-flex items-center gap-1 text-archytech-violet"><Plus size={12} /> Add</button>
+                                                        <button onClick={() => addListItem(list)} className="btn btn-ghost btn-sm -ml-2 h-7 px-2 text-xs"><Plus size={12} /> Add</button>
                                                     )}
                                                 </div>
                                             )}
@@ -429,18 +426,18 @@ export default function WebsiteBuilder({ params }) {
                         <h2 className={H}><Globe size={14} /> Publish</h2>
                         {site.published ? (
                             <div className="space-y-3">
-                                <p className="text-xs text-mercury/70">Live at <a href={liveUrl} target="_blank" rel="noopener noreferrer" className="text-archytech-violet underline">{liveUrl}</a></p>
-                                <button onClick={() => onPublish(false)} disabled={!!busy} className="text-xs px-3 py-2 rounded-lg border border-border-clinical hover:bg-white/5 inline-flex items-center gap-1.5">
+                                <p className="flex items-center gap-2 text-sm text-ink-soft"><span className="dot bg-ok" /> Live at <a href={liveUrl} target="_blank" rel="noopener noreferrer" className="font-mono text-xs text-ink underline decoration-line-strong underline-offset-4">{liveUrl}</a></p>
+                                <button onClick={() => onPublish(false)} disabled={!!busy} className="btn btn-secondary btn-sm">
                                     <X size={14} /> Take offline
                                 </button>
                             </div>
                         ) : (
                             <div className="space-y-3">
-                                <label className="flex items-start gap-2 text-xs text-mercury/70">
-                                    <input type="checkbox" className="mt-0.5" checked={attest} onChange={(e) => setAttest(e.target.checked)} />
+                                <label className="flex items-start gap-2.5 text-xs leading-relaxed text-ink-soft">
+                                    <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-[#9d7dff]" checked={attest} onChange={(e) => setAttest(e.target.checked)} />
                                     I represent this business (or have its permission), and I checked that the facts on this page are correct.
                                 </label>
-                                <button onClick={() => onPublish(true)} disabled={!attest || !hasContent || !!busy} className="w-full inline-flex items-center justify-center gap-2 text-sm !font-semibold px-4 py-2.5 rounded-lg bg-green-500/90 text-white disabled:opacity-40">
+                                <button onClick={() => onPublish(true)} disabled={!attest || !hasContent || !!busy} className="btn btn-primary w-full">
                                     {busy === 'publish' ? <Loader2 size={16} className="animate-spin" /> : <Globe size={16} />} Publish site
                                 </button>
                             </div>
@@ -449,28 +446,38 @@ export default function WebsiteBuilder({ params }) {
                 </aside>
 
                 {/* ── Preview ─────────────────────────────────────────── */}
-                <section className="relative bg-[#1a1a1c] lg:h-[calc(100vh-61px)] p-4">
-                    <div className="relative h-[80vh] lg:h-full rounded-xl overflow-hidden border border-border-clinical" style={siteVars(site.palette)}>
+                <section className="relative bg-[radial-gradient(80%_60%_at_50%_0%,rgba(92,60,230,.08),transparent)] p-3 sm:p-5 lg:h-[calc(100vh-61px)]">
+                    <div className="flex h-[80vh] flex-col overflow-hidden rounded-2xl border border-line-strong bg-surface shadow-[0_30px_60px_-30px_rgba(0,0,0,.9)] lg:h-full">
+                    <div className="flex items-center gap-3 border-b border-line px-4 py-2.5">
+                        <span className="flex gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-white/12" /><span className="h-2.5 w-2.5 rounded-full bg-white/12" /><span className="h-2.5 w-2.5 rounded-full bg-white/12" /></span>
+                        <span className="flex-1 truncate rounded-md bg-white/[0.04] px-3 py-1 text-center font-mono text-[11px] text-ink-mute">{liveUrl}</span>
+                        <span className="chip">{site.published ? 'Live' : 'Preview'}</span>
+                    </div>
+                    <div className="relative min-h-0 flex-1 overflow-hidden" style={siteVars(site.palette)}>
                         {hasContent ? (
                             <div className="h-full overflow-y-auto">
                                 <SiteRenderer site={site} slug={business.slug} whatsapp={business.whatsapp_display_number || ''} preview />
                             </div>
                         ) : (
-                            <div className="h-full flex flex-col items-center justify-center text-center p-8 bg-obsidian">
-                                <Sparkles className="text-archytech-violet mb-3" />
-                                <p className="text-sm text-mercury/60 max-w-sm">Enter the business website and press Generate. The preview appears here, with the voice assistant in the corner.</p>
+                            <div className="flex h-full flex-col items-center justify-center bg-canvas p-8 text-center">
+                                <span className="grid h-12 w-12 place-items-center rounded-2xl border border-line bg-white/[0.03] text-ink-soft"><Sparkles size={20} /></span>
+                                <p className="display mt-5 text-2xl text-ink">Your talking website appears here</p>
+                                <p className="mt-2 max-w-sm text-sm leading-relaxed text-ink-mute">Add the business&apos;s current website on the left and press Generate. The voice assistant sits in the corner, ready to talk.</p>
                             </div>
                         )}
                         {hasContent && (
                             <TalkWidget slug={business.slug} agentName={c.agent_name} businessName={c.brand_name} nudge={c.agent_nudge} lang={site.lang} preview />
                         )}
                     </div>
+                    </div>
                 </section>
             </div>
 
             {toast && (
-                <div className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-lg text-sm shadow-xl ${toast.type === 'error' ? 'bg-red-500/90 text-white' : 'bg-green-500/90 text-white'}`}>
-                    {toast.message}
+                <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 px-4" role="status">
+                    <div className={`panel flex items-center gap-2.5 bg-raised px-4 py-3 text-sm animate-rise ${toast.type === 'error' ? 'text-bad' : 'text-ink'}`}>
+                        {toast.type === 'error' ? <AlertTriangle size={15} /> : <CheckCircle2 size={15} className="text-ok" />} {toast.message}
+                    </div>
                 </div>
             )}
         </main>
