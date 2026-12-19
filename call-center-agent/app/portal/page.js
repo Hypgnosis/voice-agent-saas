@@ -3,7 +3,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Loader2, Lock, ArrowRight, ArrowLeft, AlertTriangle, Mail } from 'lucide-react';
 import { auth } from '@/lib/firebase/client';
-import { signInWithEmailAndPassword } from 'firebase/auth';
+import { signInWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
 import Orb from '@/components/brand/Orb';
 import { CrownMark, Wordmark } from '@/components/brand/Brand';
 import { IconInput } from '@/components/app/ui';
@@ -17,6 +17,25 @@ export default function PortalPage() {
     const [password, setPassword] = useState('');
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
+    const [notice, setNotice] = useState('');
+
+    // Firebase emails a reset link. The same message shows whether or not the
+    // address has an account, so this can't be used to probe for accounts.
+    const handleReset = async () => {
+        setError('');
+        setNotice('');
+        if (!email.trim()) {
+            setError('Enter your email above, then press "Forgot password?" again.');
+            return;
+        }
+        try {
+            await sendPasswordResetEmail(auth, email.trim());
+        } catch (err) {
+            if (err.code === 'auth/invalid-email') { setError('That email address doesn’t look right'); return; }
+            if (err.code === 'auth/too-many-requests') { setError('Too many attempts. Please wait a moment and try again.'); return; }
+        }
+        setNotice('If an account exists for that email, a reset link is on its way. Check your inbox.');
+    };
 
     const handleLogin = async (e) => {
         e.preventDefault();
@@ -91,10 +110,10 @@ export default function PortalPage() {
                 <div className="relative flex h-full flex-col justify-between p-10">
                     <Link href="/"><Wordmark size={26} /></Link>
                     <div className="mx-auto w-[min(70vh,560px)]">
-                        <Orb label="Sovereign Agent" />
+                        <Orb label="Reysponde" />
                     </div>
                     <p className="display max-w-md text-[2rem] leading-[1.1] text-ink">
-                        Every call, chat and visit, answered <span className="italic">in your name.</span>
+                        Every customer, answered <span className="italic">in your name.</span>
                     </p>
                 </div>
             </section>
@@ -116,11 +135,17 @@ export default function PortalPage() {
                             <span className="field-label">Email</span>
                             <IconInput icon={Mail} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" autoFocus autoComplete="email" className="h-11" />
                         </label>
-                        <label className="block">
-                            <span className="field-label">Password</span>
-                            <IconInput icon={Lock} type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete="current-password" className="h-11" />
-                        </label>
+                        <div>
+                            <div className="flex items-center justify-between">
+                                <label htmlFor="portal-password" className="field-label">Password</label>
+                                <button type="button" onClick={handleReset} className="mb-1.5 text-xs text-ink-mute underline decoration-line-strong underline-offset-4 hover:text-ink">Forgot password?</button>
+                            </div>
+                            <IconInput id="portal-password" icon={Lock} type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete="current-password" className="h-11" />
+                        </div>
 
+                        {notice && (
+                            <p role="status" className="rounded-xl border border-ok/25 bg-ok/[0.07] px-3 py-2.5 text-sm text-ink-soft animate-fade">{notice}</p>
+                        )}
                         {error && (
                             <p role="alert" className="flex items-start gap-2 rounded-xl border border-bad/25 bg-bad/10 px-3 py-2.5 text-sm text-bad animate-fade">
                                 <AlertTriangle size={15} className="mt-0.5 shrink-0" /> {error}
@@ -139,7 +164,7 @@ export default function PortalPage() {
                     </p>
                 </div>
 
-                <p className="text-center text-xs text-ink-mute">Protected by Firebase Authentication · Sovereign Agent by High ArchyTech</p>
+                <p className="text-center text-xs text-ink-mute">Protected by Firebase Authentication · Reysponde by High ArchyTech</p>
             </section>
         </main>
     );

@@ -1,65 +1,39 @@
 'use client';
-// Tension, kept quiet on purpose: a phone rings three times after closing,
-// the line goes flat, and the caller moves on. The silence after it is
-// authored; the next act answers the same call.
-import { useRef } from 'react';
-import { PhoneOff } from 'lucide-react';
+// Tension, kept quiet: a customer reaches out three ways after closing and
+// nobody answers. The next act answers the same customer a minute later.
+import { Globe, MessageCircle, PhoneMissed } from 'lucide-react';
 import { Kinetic, Reveal } from '@/components/sites/Motion';
-import { useScrollProgress } from './scroll';
 
-// Three rings, then nothing.
-const RING = (() => {
-    let d = 'M0 60';
-    const bursts = [[40, 150], [210, 320], [380, 490]];
-    for (const [a, b] of bursts) {
-        d += ` L${a} 60`;
-        for (let k = 0, x = a; x < b; k++, x += 6) {
-            const amp = Math.sin((Math.PI * (x - a)) / (b - a)) * 46;
-            d += ` L${x + 3} ${(60 - amp * (k % 2 ? 1 : -1)).toFixed(1)}`;
-        }
-        d += ` L${b} 60`;
-    }
-    return d + ' L1000 60';
-})();
+const ICON = { whatsapp: MessageCircle, web: Globe, phone: PhoneMissed };
 
-export default function MissedCall() {
-    const ref = useRef(null);
-    useScrollProgress(ref, { mode: 'pass' });
-
+export default function MissedCall({ t }) {
+    const m = t.missed;
     return (
-        <section ref={ref} className="relative mx-auto max-w-6xl px-6 pb-[22vh] pt-[18vh] sm:px-10" style={{ '--p': 0 }}>
-            <div className="grid items-center gap-14 lg:grid-cols-12">
+        <section className="relative mx-auto max-w-6xl px-6 pb-[12vh] pt-[16vh] sm:px-10">
+            <div className="grid items-center gap-12 lg:grid-cols-12">
                 <div className="lg:col-span-6">
-                    <Reveal className="flex items-center gap-3 text-ink-mute">
-                        <span className="font-mono text-sm num">9:47 PM</span>
-                        <span className="h-px w-10 bg-line-strong" />
-                        <span className="inline-flex items-center gap-1.5 text-sm"><PhoneOff size={14} /> Incoming call</span>
-                    </Reveal>
-                    <Kinetic as="h2" text="The phone rings after closing." className="display mt-6 text-[2.5rem] leading-[1.04] text-ink sm:text-[4rem]" />
+                    <Reveal className="font-mono text-sm text-ink-mute num">{m.time}</Reveal>
+                    <Kinetic as="h2" text={m.h2} className="display mt-5 text-[2.4rem] leading-[1.04] text-ink sm:text-[3.8rem]" />
                     <Reveal delay={120}>
-                        <p className="mt-6 max-w-md text-lg leading-relaxed text-ink-soft">
-                            Nobody picks up. The caller hangs up before the voicemail beep and tries the next name on the list.
-                        </p>
+                        <p className="mt-6 max-w-md text-lg leading-relaxed text-ink-soft">{m.after}</p>
                     </Reveal>
                 </div>
-                <div className="lg:col-span-6" aria-hidden>
-                    <svg viewBox="0 0 1000 120" className="w-full overflow-visible">
-                        <path
-                            d={RING}
-                            pathLength="1"
-                            fill="none"
-                            stroke="#d9dbe4"
-                            strokeWidth="2"
-                            strokeLinejoin="round"
-                            vectorEffect="non-scaling-stroke"
-                            style={{ strokeDasharray: 1, strokeDashoffset: 'calc(1 - clamp(0, (var(--p) - 0.18) * 2.6, 1))' }}
-                        />
-                    </svg>
-                    <div className="relative mt-4 h-4 font-mono text-xs text-ink-mute num">
-                        {[9.5, 26.5, 43.5].map((x) => <span key={x} className="absolute -translate-x-1/2" style={{ left: `${x}%` }}>ring</span>)}
-                        <span className="absolute right-0" style={{ opacity: 'clamp(0, calc((var(--p) - 0.42) * 6), 1)' }}>no answer</span>
-                    </div>
-                </div>
+                <ol className="space-y-3 lg:col-span-6">
+                    {m.attempts.map((a, i) => {
+                        const Icon = ICON[a.kind] || Globe;
+                        return (
+                            <Reveal as="li" key={a.kind} delay={i * 140} className="panel-flat flex items-center gap-4 px-4 py-3.5 sm:px-5">
+                                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-line bg-white/[0.03] text-ink-soft"><Icon size={17} /></span>
+                                <div className="min-w-0 flex-1">
+                                    <p className="text-[0.95rem] text-ink">{a.label}</p>
+                                    <p className="text-sm text-ink-mute">{a.state}</p>
+                                </div>
+                                <span className="font-mono text-xs text-ink-mute num">{a.time}</span>
+                                <span className="dot bg-bad/80" aria-hidden />
+                            </Reveal>
+                        );
+                    })}
+                </ol>
             </div>
         </section>
     );

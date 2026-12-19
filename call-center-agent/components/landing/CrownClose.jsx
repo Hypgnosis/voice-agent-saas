@@ -5,20 +5,23 @@
 import { useCallback, useRef } from 'react';
 import { ArrowRight, Mic } from 'lucide-react';
 import Orb from '@/components/brand/Orb';
+import { useDemo } from './Demo';
 import { useScrollProgress, useReducedMotion } from './scroll';
 import { BOX, ORB, morphPath, wavePoints } from './voiceLine';
 
 const WAVE = wavePoints(1.1, 0.8);
 const ease = (x) => 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3);
 
-export default function CrownClose({ onTalk }) {
+export default function CrownClose({ t }) {
+    const { talk } = useDemo();
+    const cl = t.close;
     const ref = useRef(null);
     const pathRef = useRef(null);
     const shineRef = useRef(null);
     const reduced = useReducedMotion();
 
     const onProgress = useCallback((p) => {
-        const k = Math.max(0, Math.min(1, (p - 0.06) / 0.62));
+        const k = Math.max(0, Math.min(1, (p - 0.04) / 0.66));
         const d = morphPath(WAVE, k);
         pathRef.current?.setAttribute('d', d);
         shineRef.current?.setAttribute('d', d);
@@ -31,7 +34,7 @@ export default function CrownClose({ onTalk }) {
     const resolve = 'clamp(0, calc((var(--p) - 0.66) * 4.5), 1)';
 
     return (
-        <section ref={ref} aria-label="Sovereign Agent" className="relative" style={{ height: reduced ? 'auto' : '250svh', '--p': 0 }}>
+        <section ref={ref} aria-label="Reysponde" className="relative" style={{ height: reduced ? 'auto' : '190svh', '--p': 0 }}>
             <div className={`${reduced ? 'py-24' : 'sticky top-0 h-[100svh] pt-16'} flex flex-col items-center justify-center overflow-hidden px-5`}>
                 <div
                     className="pointer-events-none absolute left-1/2 top-1/2 h-[80vh] w-[120vw] -translate-x-1/2 -translate-y-1/2"
@@ -42,7 +45,7 @@ export default function CrownClose({ onTalk }) {
                     className="display relative z-10 max-w-3xl text-center text-[2.1rem] leading-[1.04] text-ink sm:text-[3.6rem]"
                     style={{ opacity: resolve, transform: `translate3d(0, calc((1 - ${resolve}) * 24px), 0)` }}
                 >
-                    Answer every call like it&apos;s <span className="italic">the only one.</span>
+                    {cl.h2a} <span className="italic">{cl.h2em}</span>
                 </h2>
 
                 {/* the line, then the crown */}
@@ -87,8 +90,8 @@ export default function CrownClose({ onTalk }) {
                     className="relative z-10 mt-4 flex flex-wrap items-center justify-center gap-3"
                     style={{ opacity: resolve, transform: `translate3d(0, calc((1 - ${resolve}) * 16px), 0)` }}
                 >
-                    <a href="#demo" className="btn btn-primary btn-lg">Book a demo <ArrowRight size={16} /></a>
-                    <button type="button" onClick={onTalk} className="btn btn-secondary btn-lg"><Mic size={16} /> Talk to it</button>
+                    <a href="#demo" className="btn btn-primary btn-lg">{cl.demo} <ArrowRight size={16} /></a>
+                    <button type="button" onClick={() => talk({ voice: true, from: 'dock' })} className="btn btn-secondary btn-lg"><Mic size={16} /> {cl.talk}</button>
                 </div>
             </div>
         </section>

@@ -13,8 +13,8 @@ const newsreader = Newsreader({
 });
 
 export const metadata = {
-  title: "Sovereign Agent",
-  description: "An AI receptionist that answers calls, WhatsApp and your website in English and Spanish, and books the appointment.",
+  title: "Reysponde",
+  description: "An AI receptionist that answers WhatsApp and your website in English and Spanish, and books the appointment.",
   icons: {
     icon: "/icon-192.png",
     apple: "/apple-icon.png",

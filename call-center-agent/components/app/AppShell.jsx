@@ -39,7 +39,7 @@ export default function AppShell({ sidebar, children, email, onSignOut, subtitle
     const side = (
         <div className="flex h-full flex-col">
             <div className="flex h-16 items-center justify-between px-4">
-                <Link href="/" aria-label="Sovereign Agent home"><Wordmark size={24} sub={subtitle} /></Link>
+                <Link href="/" aria-label="Reysponde home"><Wordmark size={24} sub={subtitle} /></Link>
                 <button type="button" onClick={() => setOpen(false)} className="btn btn-ghost btn-icon lg:hidden" aria-label="Close menu"><X size={18} /></button>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4" onClick={(e) => { if (e.target.closest('button,a')) setOpen(false); }}>

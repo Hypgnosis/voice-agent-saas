@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 // the fold, waiting to be scrolled to) and 'shown' (just scrolled into view).
 // State only changes inside the observer callback, so content is never left
 // hidden and nothing re-renders in a loop.
-function useInView(ref, { margin = '0px 0px -12% 0px' } = {}) {
+function useInView(ref, { margin = '0px 0px -4% 0px' } = {}) {
     const [state, setState] = useState('idle');
     useEffect(() => {
         const el = ref.current;
@@ -51,8 +51,8 @@ export function Reveal({ as: Tag = 'div', delay = 0, className = '', style, chil
             style={{
                 ...style,
                 opacity: seen ? 1 : 0,
-                transform: seen ? 'none' : 'translate3d(0, 28px, 0)',
-                transition: `opacity 700ms cubic-bezier(.16,1,.3,1) ${delay}ms, transform 900ms cubic-bezier(.16,1,.3,1) ${delay}ms`,
+                transform: seen ? 'none' : 'translate3d(0, 16px, 0)',
+                transition: `opacity 480ms cubic-bezier(.16,1,.3,1) ${delay}ms, transform 620ms cubic-bezier(.16,1,.3,1) ${delay}ms`,
             }}
             {...rest}
         >
