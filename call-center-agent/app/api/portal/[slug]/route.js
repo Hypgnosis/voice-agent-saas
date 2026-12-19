@@ -10,6 +10,7 @@ import { NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebase/admin';
 import { verifySession, handleAuthError } from '@/lib/auth/verifySession';
 import { encrypt, mask, isEncrypted, decrypt } from '@/lib/crypto/vault';
+import { resyncPhoneAgentIfLinked } from '@/lib/phone/elevenlabs';
 
 export const dynamic = 'force-dynamic';
 
@@ -106,6 +107,7 @@ export async function GET(request, { params }) {
                 whatsapp_access_token_masked: maskCredential(data.integrations?.whatsapp_access_token),
             },
             active: data.active ?? true,
+            phone_line: data.phone_agent?.phone_number || '',
         });
     } catch (error) {
         return handleAuthError(error);
@@ -160,6 +162,7 @@ export async function PUT(request, { params }) {
         }
 
         await adminDb.collection('businesses').doc(doc.id).update(updateData);
+        await resyncPhoneAgentIfLinked(adminDb.collection('businesses').doc(doc.id));
 
         return NextResponse.json({ success: true, updated: Object.keys(updateData) });
     } catch (error) {

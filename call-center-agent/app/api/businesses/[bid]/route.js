@@ -10,6 +10,7 @@ import { NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebase/admin';
 import { verifyBusinessAccess, handleAuthError } from '@/lib/auth/verifySession';
 import { encrypt } from '@/lib/crypto/vault';
+import { resyncPhoneAgentIfLinked } from '@/lib/phone/elevenlabs';
 
 export const dynamic = 'force-dynamic';
 
@@ -94,6 +95,7 @@ export async function PUT(request, { params }) {
 
         if (Object.keys(updateData).length > 0) {
             await docRef.update(updateData);
+            await resyncPhoneAgentIfLinked(docRef);
         }
 
         // Return only safe metadata — never return raw secrets

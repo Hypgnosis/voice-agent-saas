@@ -6,6 +6,7 @@ import { auth } from '@/lib/firebase/client';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import AppShell, { NavItem } from '@/components/app/AppShell';
 import AgentOverview from '@/components/app/AgentOverview';
+import PhoneLinePanel from '@/components/admin/PhoneLinePanel';
 import Conversations from '@/components/app/Conversations';
 import { Field, GateScreen, IconInput, SaveBar, Section, SecretStatus, StatusPill, TIMEZONES, useToast } from '@/components/app/ui';
 
@@ -80,6 +81,7 @@ export default function ClientDashboard({ params }) {
         return () => unsubscribe();
     }, [fetchBusiness]);
 
+    const getToken = useCallback(() => currentUser.getIdToken(true), [currentUser]);
     const handleChange = useCallback((field, value) => setBusiness((prev) => ({ ...prev, [field]: value })), []);
     const handleIntegrationChange = useCallback((field, value) => setBusiness((prev) => ({ ...prev, integrations: { ...prev.integrations, [field]: value } })), []);
     const dirty = business && original !== JSON.stringify(business);
@@ -209,6 +211,10 @@ export default function ClientDashboard({ params }) {
                                             : 'Not set. Messages send under the platform account. Add your own Meta token to bill and rate-limit under yours.'}
                                     </SecretStatus>
                                 </div>
+                            </Section>
+
+                            <Section title="Phone line" icon={Phone} description="Your receptionist can also answer phone calls, in English and Spanish.">
+                                <PhoneLinePanel businessId={business.id} getToken={getToken} onToast={showToast} />
                             </Section>
 
                             <Section title="Calendar" icon={CalendarDays} description="Lets the agent check times and book in Cal.com.">

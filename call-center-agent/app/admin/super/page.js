@@ -8,6 +8,7 @@ import {
 import { auth } from '@/lib/firebase/client';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import WhatsAppConnectionPanel from '@/components/admin/WhatsAppConnectionPanel';
+import PhoneLinePanel from '@/components/admin/PhoneLinePanel';
 import AppShell, { NavItem } from '@/components/app/AppShell';
 import AgentOverview from '@/components/app/AgentOverview';
 import Conversations from '@/components/app/Conversations';
@@ -547,6 +548,9 @@ function Dashboard({ currentUser }) {
                                         </SecretStatus>
                                         <WhatsAppConnectionPanel key={selected.id} businessId={selected.id} getToken={getToken} savedStatus={selected.whatsapp_status} />
                                     </div>
+                                </Section>
+                                <Section title="Phone line" icon={Phone} description="Answers calls with the same knowledge base, in English and Spanish (ElevenLabs).">
+                                    <PhoneLinePanel key={`phone-${selected.id}`} businessId={selected.id} getToken={getToken} isAdmin onToast={showToast} />
                                 </Section>
                                 <Section title="Calendar" icon={CalendarDays} description="Lets the agent check times and book in Cal.com.">
                                     <div className="grid gap-4 sm:grid-cols-2">

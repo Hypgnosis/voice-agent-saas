@@ -4,7 +4,7 @@
 // full exchange. Rows from the same channel (and phone, for WhatsApp) that are
 // close together in time are treated as one conversation.
 import { useMemo, useState } from 'react';
-import { AlertTriangle, Globe, Loader2, MessageCircle, MessagesSquare, Mic, RefreshCw, Search } from 'lucide-react';
+import { AlertTriangle, Globe, Loader2, MessageCircle, MessagesSquare, Mic, Phone, RefreshCw, Search } from 'lucide-react';
 import { EmptyState, timeAgo } from './ui';
 
 const GAP_MS = { whatsapp: 30 * 60e3, default: 10 * 60e3 };
@@ -15,10 +15,11 @@ export function groupConversations(logs = []) {
     const convos = [];
     for (const r of rows) {
         const channel = r.channel || 'iframe';
-        const key = channel === 'whatsapp' ? `wa:${r.caller_phone || 'unknown'}` : `web:${channel}`;
+        // Phone calls carry their own conversation id; other channels are grouped by time.
+        const key = r.conversation_id ? `conv:${r.conversation_id}` : channel === 'whatsapp' ? `wa:${r.caller_phone || 'unknown'}` : `web:${channel}`;
         const t = new Date(r.timestamp).getTime();
         let c = open.get(key);
-        if (!c || t - c.lastAt > (GAP_MS[channel] || GAP_MS.default)) {
+        if (!c || (!r.conversation_id && t - c.lastAt > (GAP_MS[channel] || GAP_MS.default))) {
             c = { id: r.id || `${key}:${t}`, channel, phone: r.caller_phone || '', startAt: t, lastAt: t, turns: [], escalated: false };
             open.set(key, c);
             convos.push(c);
@@ -49,6 +50,7 @@ const CHANNEL = {
     whatsapp: { label: 'WhatsApp', icon: MessageCircle },
     iframe: { label: 'Website voice', icon: Globe },
     voice: { label: 'Voice', icon: Mic },
+    phone: { label: 'Phone call', icon: Phone },
 };
 const channelInfo = (c) => CHANNEL[c] || { label: c || 'Web', icon: Globe };
 
@@ -125,7 +127,8 @@ export default function Conversations({ logs, loading, onRefresh }) {
         const needle = q.trim().toLowerCase();
         return convos.filter((c) => {
             if (filter === 'whatsapp' && c.channel !== 'whatsapp') return false;
-            if (filter === 'web' && c.channel === 'whatsapp') return false;
+            if (filter === 'web' && (c.channel === 'whatsapp' || c.channel === 'phone')) return false;
+            if (filter === 'phone' && c.channel !== 'phone') return false;
             if (filter === 'follow' && !c.escalated) return false;
             if (!needle) return true;
             return c.phone.includes(needle) || c.turns.some((t) => t.text.toLowerCase().includes(needle));
@@ -137,7 +140,7 @@ export default function Conversations({ logs, loading, onRefresh }) {
         <div className="panel overflow-hidden">
             <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
                 <div className="flex gap-1">
-                    {[['all', 'All'], ['web', 'Website'], ['whatsapp', 'WhatsApp'], ['follow', 'Follow-up']].map(([id, label]) => (
+                    {[['all', 'All'], ['web', 'Website'], ['whatsapp', 'WhatsApp'], ['phone', 'Phone'], ['follow', 'Follow-up']].map(([id, label]) => (
                         <button key={id} type="button" onClick={() => setFilter(id)} className={`btn btn-sm ${filter === id ? 'btn-secondary' : 'btn-ghost'}`}>{label}</button>
                     ))}
                 </div>
