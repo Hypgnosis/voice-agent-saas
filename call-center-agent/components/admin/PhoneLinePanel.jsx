@@ -10,6 +10,7 @@ export default function PhoneLinePanel({ businessId, getToken, isAdmin = false, 
     const [busy, setBusy] = useState('');
     const [error, setError] = useState('');
     const [form, setForm] = useState({ phone_number: '', sid: '', token: '' });
+    const [replacing, setReplacing] = useState(false);
 
     const call = useCallback(async (method, body) => {
         const token = await getToken();
@@ -46,6 +47,7 @@ export default function PhoneLinePanel({ businessId, getToken, isAdmin = false, 
         try {
             setSt(await call('POST', { action: 'connect_twilio', ...form }));
             setForm({ phone_number: '', sid: '', token: '' });
+            setReplacing(false);
             onToast?.('Phone number connected');
         } catch (err) { setError(err.message); }
         setBusy('');
@@ -78,24 +80,32 @@ export default function PhoneLinePanel({ businessId, getToken, isAdmin = false, 
                 </button>
             </div>
 
-            {st?.phone_number ? (
+            {st?.phone_number && !replacing ? (
                 <div className="rounded-xl border border-ok/25 bg-ok/[0.06] p-4">
                     <p className="flex items-center gap-2 text-sm font-medium text-ok"><CheckCircle2 size={15} /> Answering on <span className="font-mono">{st.phone_number}</span></p>
                     <p className="mt-2 text-xs leading-relaxed text-ink-soft">
                         To have it answer the business&apos;s existing line, set call forwarding on that line to this number: forward when busy or unanswered for after-hours help, or forward all calls.
                     </p>
+                    {isAdmin && (
+                        <button type="button" onClick={() => setReplacing(true)} className="btn btn-ghost btn-sm -ml-2 mt-2">Use a different number</button>
+                    )}
                 </div>
             ) : isAdmin && st?.agent_id ? (
                 <form onSubmit={connect} className="space-y-4 border-t border-line pt-5">
-                    <p className="text-sm text-ink-soft">Connect a Twilio number. The credentials go straight to ElevenLabs and aren&apos;t stored here.</p>
+                    <p className="text-sm text-ink-soft">
+                        {replacing ? `Connect the new number. It replaces ${st.phone_number} for this agent.` : 'Connect a Twilio number.'} The credentials go straight to ElevenLabs and aren&apos;t stored here.
+                    </p>
                     <div className="grid gap-4 sm:grid-cols-3">
                         <Field label="Twilio number"><IconInput icon={Phone} mono value={form.phone_number} onChange={(e) => setForm((f) => ({ ...f, phone_number: e.target.value }))} placeholder="+529991234567" /></Field>
                         <Field label="Account SID"><IconInput icon={Hash} mono value={form.sid} onChange={(e) => setForm((f) => ({ ...f, sid: e.target.value }))} placeholder="AC…" /></Field>
                         <Field label="Auth token"><IconInput icon={KeyRound} mono type="password" value={form.token} onChange={(e) => setForm((f) => ({ ...f, token: e.target.value }))} placeholder="••••••••" /></Field>
                     </div>
-                    <button type="submit" disabled={!!busy || !form.phone_number || !form.sid || !form.token} className="btn btn-primary btn-sm">
-                        {busy === 'connect' && <Loader2 size={14} className="animate-spin" />} Connect number
-                    </button>
+                    <div className="flex items-center gap-2">
+                        <button type="submit" disabled={!!busy || !form.phone_number || !form.sid || !form.token} className="btn btn-primary btn-sm">
+                            {busy === 'connect' && <Loader2 size={14} className="animate-spin" />} Connect number
+                        </button>
+                        {replacing && <button type="button" onClick={() => setReplacing(false)} className="btn btn-ghost btn-sm">Cancel</button>}
+                    </div>
                 </form>
             ) : !st?.agent_id ? (
                 <p className="text-xs text-ink-mute">Create the phone agent first. It uses this agent&apos;s greeting, knowledge base and calendar.</p>
