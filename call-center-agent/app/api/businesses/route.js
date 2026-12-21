@@ -43,15 +43,26 @@ export async function GET(request) {
 
         let query = adminDb.collection('businesses').where('active', '==', true);
 
-        // Tenant isolation: non-admin users only see their own businesses
+        // Tenant isolation: non-admin users only see their own businesses —
+        // the ones they own, plus the ones an admin gave them access to
+        // (Users/{uid}.tenant_ids, see /api/businesses/[bid]/owner).
         if (session.role !== 'admin') {
             query = query.where('owner_uid', '==', session.uid);
         }
 
         const snapshot = await query.get();
+        const docs = [...snapshot.docs];
+        if (session.role !== 'admin') {
+            const seen = new Set(docs.map((d) => d.id));
+            const ids = (session.tenant_ids || []).filter((id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id) && !seen.has(id)).slice(0, 30);
+            if (ids.length) {
+                const shared = await adminDb.getAll(...ids.map((id) => adminDb.collection('businesses').doc(id)));
+                docs.push(...shared.filter((d) => d.exists && d.data().active === true));
+            }
+        }
 
         const businesses = [];
-        snapshot.forEach((doc) => {
+        docs.forEach((doc) => {
             const data = doc.data();
             // Strip sensitive fields before returning to client
             const { integrations, ...safeData } = data;

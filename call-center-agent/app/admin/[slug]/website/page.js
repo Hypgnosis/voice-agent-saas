@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect, useCallback, useRef, use } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Loader2, Sparkles, Globe, ImageIcon, AlertTriangle, CheckCircle2, ExternalLink, Plus, Trash2, RefreshCw, Save, X, Palette, Type } from 'lucide-react';
+import { ArrowLeft, Loader2, Sparkles, Globe, ImageIcon, AlertTriangle, CheckCircle2, ExternalLink, Plus, Trash2, RefreshCw, Save, X, Palette, Type, Link2 } from 'lucide-react';
 import { CrownMark } from '@/components/brand/Brand';
 import { GateScreen } from '@/components/app/ui';
 import { onAuthStateChanged } from 'firebase/auth';
@@ -241,6 +241,19 @@ export default function WebsiteBuilder({ params }) {
                     </div>
                 </div>
                 <div className="flex items-center gap-2">
+                    {site.preview_key && (
+                        <button
+                            type="button"
+                            onClick={async () => {
+                                const url = `${window.location.origin}/preview/${business.id}?k=${encodeURIComponent(site.preview_key)}`;
+                                try { await navigator.clipboard.writeText(url); showToast('Private preview link copied. Anyone with it can see this draft.'); } catch { window.open(url, '_blank', 'noopener'); }
+                            }}
+                            className="btn btn-ghost btn-sm hidden sm:inline-flex"
+                            title="Copy a private link to this draft, to send before publishing"
+                        >
+                            <Link2 size={14} /> Preview link
+                        </button>
+                    )}
                     {site.published && (
                         <a href={liveUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm hidden sm:inline-flex">
                             <ExternalLink size={14} /> View live

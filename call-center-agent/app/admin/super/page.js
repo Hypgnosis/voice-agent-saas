@@ -3,12 +3,16 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import {
     Plus, Loader2, AlertTriangle, MessageSquare, Phone, CalendarDays, KeyRound, Hash, LayoutGrid, Inbox,
-    Search, Bot, Radio, MessagesSquare, Sparkles, ArrowRight, Mail, Building2, Globe,
+    Search, Bot, Radio, MessagesSquare, Sparkles, ArrowRight, Mail, Building2, Globe, ClipboardList, UserRound, PencilLine,
 } from 'lucide-react';
 import { auth } from '@/lib/firebase/client';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import WhatsAppConnectionPanel from '@/components/admin/WhatsAppConnectionPanel';
 import PhoneLinePanel from '@/components/admin/PhoneLinePanel';
+import QuestionnaireLinks from '@/components/admin/QuestionnaireLinks';
+import OwnerAccessPanel from '@/components/admin/OwnerAccessPanel';
+import Questionnaire from '@/components/onboarding/Questionnaire';
+import Finish from '@/components/onboarding/Finish';
 import AppShell, { NavItem } from '@/components/app/AppShell';
 import AgentOverview from '@/components/app/AgentOverview';
 import Conversations from '@/components/app/Conversations';
@@ -73,8 +77,12 @@ const TABS = [
     { id: 'agent', label: 'Agent', icon: Bot },
     { id: 'channels', label: 'Channels', icon: Radio },
     { id: 'keys', label: 'Keys', icon: KeyRound },
+    { id: 'owner', label: 'Owner', icon: UserRound },
     { id: 'conversations', label: 'Conversations', icon: MessagesSquare },
 ];
+
+const GUIDED_KEY = 'reysponde:guided';
+const GUIDED_START = { submitting: false, error: '', result: null, build: null };
 
 export default function SuperAdminPage() {
     const [authenticated, setAuthenticated] = useState(false);
@@ -95,7 +103,9 @@ function Dashboard({ currentUser }) {
     const [original, setOriginal] = useState(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
-    const [view, setView] = useState('home'); // home | agent | create | demo
+    const [view, setView] = useState('home'); // home | agent | create | demo | links
+    const [createMode, setCreateMode] = useState('guided'); // guided questionnaire | blank form
+    const [guided, setGuided] = useState(GUIDED_START);
     const [tab, setTab] = useState('overview');
     const [newAgent, setNewAgent] = useState({ ...EMPTY_AGENT });
     const [apiError, setApiError] = useState(null);
@@ -118,12 +128,18 @@ function Dashboard({ currentUser }) {
             const token = await getToken();
             const res = await fetch('/api/businesses', { headers: { 'Authorization': `Bearer ${token}` } });
             const data = await res.json();
-            if (res.ok) setBusinesses(Array.isArray(data) ? data : []);
-            else setApiError(data.error || 'Failed to fetch agents');
+            if (res.ok) {
+                const list = Array.isArray(data) ? data : [];
+                setBusinesses(list);
+                setLoading(false);
+                return list;
+            }
+            setApiError(data.error || 'Failed to fetch agents');
         } catch {
             setApiError('Network error: cannot reach the API');
         }
         setLoading(false);
+        return null;
     }, [getToken]);
 
     useEffect(() => {
@@ -177,7 +193,50 @@ function Dashboard({ currentUser }) {
     const openCreateForm = () => {
         setSelected(null);
         setView('create');
+        setCreateMode('guided');
+        setGuided(GUIDED_START);
         setNewAgent({ ...EMPTY_AGENT });
+    };
+
+    const openLinks = () => {
+        setSelected(null);
+        setView('links');
+    };
+
+    // Opens an agent by id, reloading the list first if it's brand new.
+    const openBusinessById = async (id) => {
+        let biz = businesses.find((b) => b.id === id);
+        if (!biz) biz = (await fetchBusinesses())?.find((b) => b.id === id);
+        if (biz) handleSelect(biz);
+        else showToast('That agent is paused or no longer exists', 'error');
+    };
+
+    // Guided "New agent": the same questionnaire businesses get by link.
+    const submitGuided = async (answers) => {
+        setGuided((g) => ({ ...g, submitting: true, error: '' }));
+        try {
+            const token = await getToken();
+            const res = await fetch('/api/onboarding/submit', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify({ answers }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || 'Could not create the agent');
+            try { window.localStorage.removeItem(GUIDED_KEY); } catch { /* ignore */ }
+            setGuided({ ...GUIDED_START, result: data });
+            window.scrollTo({ top: 0 });
+            fetchBusinesses();
+            const res2 = await fetch('/api/onboarding/build', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${await getToken()}` },
+                body: JSON.stringify({ business_id: data.business_id }),
+            });
+            const built = await res2.json().catch(() => ({}));
+            setGuided((g) => ({ ...g, build: res2.ok ? built : { error: built.error || 'The site could not be written.' } }));
+        } catch (e) {
+            setGuided((g) => ({ ...g, submitting: false, error: e.message }));
+        }
     };
 
     const handleChange = useCallback((field, value) => setSelected((prev) => ({ ...prev, [field]: value })), []);
@@ -261,6 +320,7 @@ function Dashboard({ currentUser }) {
         <div className="space-y-6">
             <div className="space-y-0.5">
                 <NavItem icon={LayoutGrid} label="All agents" active={view === 'home'} onClick={() => { setSelected(null); setView('home'); }} count={businesses.length} />
+                <NavItem icon={ClipboardList} label="Questionnaires" active={view === 'links'} onClick={openLinks} />
                 <NavItem icon={Inbox} label="Demo requests" active={view === 'demo'} onClick={openDemoRequests} />
                 <NavItem icon={Plus} label="New agent" active={view === 'create'} onClick={openCreateForm} />
             </div>
@@ -305,7 +365,10 @@ function Dashboard({ currentUser }) {
                             <p className="text-sm text-ink-mute">Command center</p>
                             <h1 className="display mt-1 text-[2.4rem] leading-tight sm:text-[3rem]">Your agents</h1>
                         </div>
-                        <button type="button" onClick={openCreateForm} className="btn btn-primary"><Plus size={16} /> New agent</button>
+                        <div className="flex flex-wrap gap-2">
+                            <button type="button" onClick={openLinks} className="btn btn-secondary"><ClipboardList size={16} /> Send a questionnaire</button>
+                            <button type="button" onClick={openCreateForm} className="btn btn-primary"><Plus size={16} /> New agent</button>
+                        </div>
                     </div>
                     <div className="mt-8">
                         {loading ? (
@@ -334,6 +397,7 @@ function Dashboard({ currentUser }) {
                                         <div className="mt-5 flex flex-wrap items-center gap-2">
                                             <span className={`chip ${biz.whatsapp_number_id ? 'text-ink-soft' : 'text-ink-mute/70'}`}><Phone size={11} /> {biz.whatsapp_number_id ? 'WhatsApp linked' : 'No WhatsApp'}</span>
                                             <span className={`chip ${biz.integrations?.has_calendar_key ? 'text-ink-soft' : 'text-ink-mute/70'}`}><CalendarDays size={11} /> {biz.integrations?.has_calendar_key ? 'Calendar linked' : 'No calendar'}</span>
+                                            {biz.source === 'questionnaire' && <span className="chip text-ink-soft"><ClipboardList size={11} /> From questionnaire</span>}
                                             <ArrowRight size={16} className="ml-auto text-ink-mute group-hover:translate-x-0.5 group-hover:text-ink" />
                                         </div>
                                     </button>
@@ -377,8 +441,42 @@ function Dashboard({ currentUser }) {
                 </div>
             )}
 
-            {view === 'create' && (
+            {view === 'links' && <QuestionnaireLinks getToken={getToken} onToast={showToast} onOpenBusiness={openBusinessById} />}
+
+            {view === 'create' && guided.result && (
+                <div className="mx-auto max-w-3xl px-5 py-8 sm:px-8 sm:py-12">
+                    <Finish
+                        mode="admin"
+                        lang={guided.result.lang}
+                        result={guided.result}
+                        build={guided.build}
+                        onOpenAgent={() => openBusinessById(guided.result.business_id)}
+                        builderHref={`/admin/${guided.result.slug}/website`}
+                        onAnother={openCreateForm}
+                    />
+                </div>
+            )}
+
+            {view === 'create' && !guided.result && (
                 <div className="mx-auto max-w-3xl px-5 py-8 pb-24 sm:px-8 sm:py-12">
+                    <div role="tablist" aria-label="How to create the agent" className="mb-8 inline-flex rounded-full border border-line bg-white/[0.02] p-1">
+                        {[['guided', 'Guided questionnaire', ClipboardList], ['blank', 'Blank form', PencilLine]].map(([id, label, Icon]) => (
+                            <button
+                                key={id}
+                                type="button"
+                                role="tab"
+                                aria-selected={createMode === id}
+                                onClick={() => setCreateMode(id)}
+                                className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[0.8125rem] font-medium ${createMode === id ? 'bg-white/[0.1] text-ink' : 'text-ink-mute hover:text-ink'}`}
+                            >
+                                <Icon size={14} /> {label}
+                            </button>
+                        ))}
+                    </div>
+                    {createMode === 'guided' ? (
+                        <Questionnaire mode="admin" initialLang="en" storageKey={GUIDED_KEY} onSubmit={submitGuided} submitting={guided.submitting} submitError={guided.error} />
+                    ) : (
+                    <>
                     <p className="text-sm text-ink-mute">New agent</p>
                     <h1 className="display mt-1 text-[2.4rem] leading-tight">Deploy an agent</h1>
                     <p className="mt-2 text-ink-soft">Name it, tell it what the business does, and connect its channels. Everything can be changed later.</p>
@@ -462,6 +560,8 @@ function Dashboard({ currentUser }) {
                             {saving ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />} {saving ? 'Deploying' : 'Deploy agent'}
                         </button>
                     </div>
+                    </>
+                    )}
                 </div>
             )}
 
@@ -578,6 +678,8 @@ function Dashboard({ currentUser }) {
                                 </SecretStatus>
                             </Section>
                         )}
+
+                        {tab === 'owner' && <OwnerAccessPanel key={`owner-${selected.id}`} business={selected} getToken={getToken} onToast={showToast} />}
 
                         {tab === 'conversations' && <Conversations logs={logs} loading={logsLoading} onRefresh={() => fetchLogs(selected.id)} />}
                     </div>

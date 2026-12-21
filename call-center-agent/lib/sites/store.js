@@ -89,6 +89,6 @@ export async function getPublishedSiteBySlug(slug) {
 
 // The fields the owner's editor needs.
 export function editorSite(site) {
-    const { business_id, slug, template, palette, lang, content, images, image_prompts, image_jobs, warnings, source_url, published, updated_at, usage } = site;
-    return { business_id, slug, template, palette, lang, content, images, image_prompts, image_jobs, warnings, source_url, published, updated_at, usage };
+    const { business_id, slug, template, palette, lang, content, images, image_prompts, image_jobs, warnings, source_url, published, updated_at, usage, preview_key } = site;
+    return { business_id, slug, template, palette, lang, content, images, image_prompts, image_jobs, warnings, source_url, published, updated_at, usage, preview_key: preview_key || '' };
 }
