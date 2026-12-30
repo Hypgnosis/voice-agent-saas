@@ -22,7 +22,8 @@ export function TalkButton({ children, className, style, disabled }) {
 // Floating voice assistant for a generated site. The assistant itself is the
 // existing /embed/[slug] voice agent, loaded in an iframe only after the
 // visitor opens the panel, so page views don't mint voice tokens.
-export default function TalkWidget({ slug, agentName, businessName, nudge, lang = 'en', preview = false }) {
+// `quiet`: no nudge bubble (the Cinematic template shows its own concierge card).
+export default function TalkWidget({ slug, agentName, businessName, nudge, lang = 'en', preview = false, quiet = false }) {
     const t = LABELS[lang] || LABELS.en;
     const name = agentName || t.assistant;
     const [open, setOpen] = useState(false);
@@ -40,7 +41,7 @@ export default function TalkWidget({ slug, agentName, businessName, nudge, lang 
     // The nudge bubble comes back a few times while the visitor browses:
     // shown for 7 s, hidden for 18 s, at most 4 times, never after dismissal.
     useEffect(() => {
-        if (open) return undefined;
+        if (open || quiet) return undefined;
         let shown = 0;
         const timers = [];
         const cycle = (delay) => {
@@ -53,7 +54,7 @@ export default function TalkWidget({ slug, agentName, businessName, nudge, lang 
         };
         cycle(preview ? 600 : 3500);
         return () => timers.forEach(clearTimeout);
-    }, [open, preview]);
+    }, [open, preview, quiet]);
 
     const dismiss = useCallback(() => {
         dismissedRef.current = true;

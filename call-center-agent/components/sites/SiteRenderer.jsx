@@ -1,11 +1,16 @@
 // Picks the template a site uses. "depth" = layered parallax hero on top of
-// the classic sections; anything else = the classic layout.
+// the classic sections; "cinema" = full-screen cinematic scenes; anything
+// else = the classic layout.
 
 import ClinicTemplate, { telHref, waHref } from '@/components/sites/ClinicTemplate';
 import DepthHero from '@/components/sites/DepthHero';
+import CinemaTemplate from '@/components/sites/CinemaTemplate';
 import { PALETTES, LABELS } from '@/lib/sites/schema';
 
 export default function SiteRenderer({ site, slug, whatsapp = '', preview = false }) {
+    if (site?.template === 'cinema') {
+        return <CinemaTemplate site={site} slug={slug} whatsapp={whatsapp} preview={preview} />;
+    }
     if (site?.template !== 'depth') {
         return <ClinicTemplate site={site} slug={slug} whatsapp={whatsapp} preview={preview} />;
     }

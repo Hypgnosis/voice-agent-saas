@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { MODEL_SITE_WRITER } from '@/lib/config/models';
-import { writerJsonSchema, sanitizeContent, sanitizePalette, IMAGE_SLOTS } from '@/lib/sites/schema';
+import { writerJsonSchema, sanitizeContent, sanitizePalette, sanitizeTypeface, IMAGE_SLOTS } from '@/lib/sites/schema';
 import { withTransientRetry } from '@/lib/ai/retry';
 
 function businessFacts(business) {
@@ -45,10 +45,17 @@ IMAGES: write one prompt per image slot (${Object.keys(IMAGE_SLOTS).join(', ')})
 - scene: a wide, soft, airy background for a layered "depth" website: an atmospheric place or sky that suits the business, slightly out of focus, with open space in the center where an object will stand. No people.
 - subject: ONE iconic physical object that represents the business (for a dentist a glass of water with mint, for a cafe a cup of coffee, for a roofer a clay roof tile). Describe only the object itself: material, color, shape. No people, no hands, no background.
 - prop1, prop2, prop3: three DIFFERENT small objects that float around the subject and belong to the same world (for a cafe: coffee beans, a cinnamon stick, a croissant). Describe only each object. Avoid bright neon-green objects.
+- cine1, cine2, cine3, cine4: four stills from ONE short film about this kind of business, used as full-screen scenes of a cinematic website. They must feel like the same world, shot by the same cinematographer: same location type, same season and time of day, the same color grade (name it in every prompt, for example "warm tungsten highlights, deep teal shadows, soft haze"), 35mm film still, anamorphic, dramatic natural light, rich shadows, photorealistic. No people's faces (hands and silhouettes are fine), no text, no logos, no signage.
+  - cine1, the opening: an epic establishing wide shot of the place or its world at its most beautiful moment. Keep a calm, uncluttered band across the middle of the frame, where a giant word will be printed.
+  - cine2, the craft: closer, the work being done (hands, tools, materials), shallow depth of field. Keep the left third darker and quieter for text.
+  - cine3, the details: the products or results as hero objects in the same light, arranged with breathing room.
+  - cine4, the welcome: an inviting final frame, the moment a customer arrives or sits down, warm and open.
 
 knowledge_summary: a plain-text fact sheet (services, hours, location, contact, policies, FAQs) for the voice assistant, using only facts from the sources.
 
-palette: pick the color palette that best fits the business.`;
+palette: pick the color palette that best fits the business.
+
+typeface: the display typeface for the Cinematic style. "luxe" (high-contrast serif: hotels, real estate, jewelry, fine dining, aesthetics), "editorial" (thin elegant capitals: spas, beauty, wellness, fashion), "bold" (wide heavy sans: gyms, auto, tech, construction, nightlife), "soft" (warm rounded serif: cafes, bakeries, family clinics, kids, pets).`;
 }
 
 export async function writeSiteContent({ ai, business, source, notes, lang }) {
@@ -81,6 +88,7 @@ export async function writeSiteContent({ ai, business, source, notes, lang }) {
     return {
         content: sanitizeContent(parsed.content),
         palette: sanitizePalette(parsed.palette),
+        typeface: sanitizeTypeface(parsed.typeface),
         image_prompts: prompts,
         knowledge_summary: String(parsed.knowledge_summary || '').slice(0, 8000),
         warnings: (Array.isArray(parsed.warnings) ? parsed.warnings : []).map((w) => String(w).slice(0, 300)).slice(0, 10),

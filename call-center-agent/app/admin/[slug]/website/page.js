@@ -10,6 +10,9 @@ import { siteVars } from '@/components/sites/ClinicTemplate';
 import SiteRenderer from '@/components/sites/SiteRenderer';
 import TalkWidget from '@/components/sites/TalkWidget';
 import { PALETTES, IMAGE_SLOTS, slotsFor } from '@/lib/sites/schema';
+import { CINEMA_TYPE, ALL_CINEMA_FONT_VARS } from '@/components/sites/cinemaFonts';
+
+const TYPEFACE_LABELS = { luxe: 'Luxe serif', editorial: 'Editorial', bold: 'Bold wide', soft: 'Soft serif' };
 
 // ═══════════════════════════════════════════════════════════════════════════
 // WEBSITE BUILDER — generate, edit and publish the business's talking site
@@ -131,7 +134,7 @@ export default function WebsiteBuilder({ params }) {
     const save = async (extra = {}) => {
         const data = await api(`/api/businesses/${business.id}/site`, {
             method: 'PUT',
-            body: JSON.stringify({ content: site.content, palette: site.palette, lang: site.lang, template: site.template, image_prompts: site.image_prompts, ...extra }),
+            body: JSON.stringify({ content: site.content, palette: site.palette, typeface: site.typeface, lang: site.lang, template: site.template, image_prompts: site.image_prompts, ...extra }),
         });
         setSite(data.site);
         setDirty(false);
@@ -372,7 +375,7 @@ export default function WebsiteBuilder({ params }) {
                     <section className={CARD}>
                         <h2 className={H}><Palette size={15} className="text-ink-soft" /> Style</h2>
                         <div className="grid grid-cols-2 gap-2 mb-5">
-                            {[['depth', 'Depth', 'Layered 3D-look hero that moves as you scroll'], ['clinic', 'Classic', 'Clean one-page layout with a photo hero']].map(([id, name, desc]) => (
+                            {[['cinema', 'Cinematic', 'Full-screen film scenes and giant type'], ['depth', 'Depth', 'Layered 3D-look hero that moves as you scroll'], ['clinic', 'Classic', 'Clean one-page layout with a photo hero']].map(([id, name, desc]) => (
                                 <button
                                     key={id}
                                     onClick={() => { setSite((s) => ({ ...s, template: id })); setDirty(true); }}
@@ -383,6 +386,23 @@ export default function WebsiteBuilder({ params }) {
                                 </button>
                             ))}
                         </div>
+                        {site.template === 'cinema' && (
+                            <>
+                                <h2 className={`${H} mt-1`}><Type size={15} className="text-ink-soft" /> Typeface</h2>
+                                <div className={`mb-5 grid grid-cols-2 gap-2 ${ALL_CINEMA_FONT_VARS}`}>
+                                    {Object.entries(CINEMA_TYPE).map(([id, face]) => (
+                                        <button
+                                            key={id}
+                                            onClick={() => { setSite((s) => ({ ...s, typeface: id })); setDirty(true); }}
+                                            className={`rounded-xl border p-3 text-left ${(site.typeface || 'luxe') === id ? 'border-line-strong bg-white/[0.07]' : 'border-line hover:bg-white/[0.03]'}`}
+                                        >
+                                            <span className="block truncate text-2xl leading-none text-ink" style={{ fontFamily: face.family, ...face.big, fontSize: undefined }}>{(site.content?.big_word || 'Aa').slice(0, 8)}</span>
+                                            <span className="mt-1.5 block text-[11px] text-ink-mute">{TYPEFACE_LABELS[id]}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            </>
+                        )}
                         <h2 className={`${H} mt-1`}>Colors</h2>
                         <div className="flex flex-wrap gap-2">
                             {Object.entries(PALETTES).map(([name, p]) => (
@@ -479,7 +499,7 @@ export default function WebsiteBuilder({ params }) {
                             </div>
                         )}
                         {hasContent && (
-                            <TalkWidget slug={business.slug} agentName={c.agent_name} businessName={c.brand_name} nudge={c.agent_nudge} lang={site.lang} preview />
+                            <TalkWidget slug={business.slug} agentName={c.agent_name} businessName={c.brand_name} nudge={c.agent_nudge} lang={site.lang} preview quiet={site.template === 'cinema'} />
                         )}
                     </div>
                     </div>

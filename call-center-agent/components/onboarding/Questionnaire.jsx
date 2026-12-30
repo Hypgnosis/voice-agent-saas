@@ -391,6 +391,16 @@ function StepContact({ a, up, t, lang }) {
 function StyleSketch({ id, on }) {
     // Tiny drawings of the two site styles.
     const ink = on ? 'bg-ink/80' : 'bg-ink-mute/50';
+    if (id === 'cinema') {
+        return (
+            <span aria-hidden className="relative mb-3 block h-20 overflow-hidden rounded-lg border border-line bg-[linear-gradient(160deg,#3a2a1c,#120d0a_55%,#060505)]">
+                <span className="absolute inset-0 bg-[radial-gradient(60%_70%_at_75%_20%,rgba(255,190,120,.35),transparent_60%)]" />
+                <span className="absolute inset-x-0 top-6 text-center font-display text-[24px] uppercase leading-none tracking-[0.08em] text-white/85">Fuego</span>
+                <span className="absolute bottom-2 right-2 h-5 w-14 rounded-md border border-white/15 bg-white/10" />
+                <span className="absolute bottom-3 left-3 h-1 w-10 rounded-full bg-white/40" />
+            </span>
+        );
+    }
     if (id === 'depth') {
         return (
             <span aria-hidden className="relative mb-3 block h-20 overflow-hidden rounded-lg border border-line bg-[linear-gradient(180deg,#1b1b24,#111117)]">
@@ -435,7 +445,7 @@ function StepLook({ a, up, t, lang, mode, invalid }) {
                     })}
                 </div>
             </fieldset>
-            <Cards label={t.f.style} options={STYLES} value={a.look.template} onChange={(v) => up('look.template', v)} lang={lang}
+            <Cards label={t.f.style} options={STYLES} value={a.look.template} onChange={(v) => up('look.template', v)} lang={lang} columns="sm:grid-cols-3"
                 render={(s, on) => (
                     <>
                         <StyleSketch id={s.id} on={on} />

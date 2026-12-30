@@ -9,7 +9,14 @@
 
 // "depth": layered cut-out scene with scroll parallax (default for new sites).
 // "clinic": the classic one-page layout.
-export const TEMPLATES = ['depth', 'clinic'];
+// "cinema": full-screen cinematic scenes stacked on scroll, giant display type.
+export const TEMPLATES = ['depth', 'clinic', 'cinema'];
+
+// Display typeface of a Cinematic site (components/sites/cinemaFonts.js).
+export const TYPEFACES = ['luxe', 'editorial', 'bold', 'soft'];
+export function sanitizeTypeface(t) {
+    return TYPEFACES.includes(t) ? t : 'luxe';
+}
 export const DEFAULT_TEMPLATE = 'depth';
 
 export function sanitizeTemplate(t) {
@@ -37,6 +44,11 @@ export const IMAGE_SLOTS = {
     prop3: { aspect: '1:1', label: 'Floating object 3', cutout: true, templates: ['depth'] },
     about: { aspect: '4:3', label: 'About', templates: ['clinic', 'depth'] },
     services: { aspect: '4:3', label: 'Services', templates: ['clinic'] },
+    // Cinematic: four frames of one continuous story, each a full-screen scene.
+    cine1: { aspect: '16:9', label: 'Scene 1 · Opening', templates: ['cinema'] },
+    cine2: { aspect: '16:9', label: 'Scene 2 · The craft', templates: ['cinema'] },
+    cine3: { aspect: '16:9', label: 'Scene 3 · The details', templates: ['cinema'] },
+    cine4: { aspect: '16:9', label: 'Scene 4 · The welcome', templates: ['cinema'] },
 };
 
 export function slotsFor(template) {
@@ -126,8 +138,9 @@ export function writerJsonSchema() {
             },
             knowledge_summary: str,
             warnings: { type: 'array', items: str },
+            typeface: { type: 'string', enum: TYPEFACES },
         },
-        required: ['content', 'palette', 'image_prompts', 'knowledge_summary', 'warnings'],
+        required: ['content', 'palette', 'image_prompts', 'knowledge_summary', 'warnings', 'typeface'],
     };
 }
 
@@ -138,6 +151,7 @@ export const LABELS = {
         faqHeading: 'Questions, answered', talkTo: (n) => `Talk to ${n}`, close: 'Close',
         nudgeDefault: (n) => `Hi, I'm ${n}. Can I help you book a visit?`, dismiss: 'Dismiss',
         assistant: 'Assistant', rights: 'All rights reserved.', whatsapp: 'WhatsApp', whatsappText: 'Hi! I found you through your website.', voiceNote: 'Voice assistant. Your microphone is used only while you talk.',
+        scroll: 'Scroll', story: 'Story', concierge: 'Concierge', askAnything: 'Ask anything: prices, hours, availability.', tapToTalk: 'Tap to talk', open: 'Open',
     },
     es: {
         services: 'Servicios', about: 'Nosotros', visit: 'Visítanos', faq: 'Preguntas', call: 'Llamar', talk: 'Habla con nosotros',
@@ -145,5 +159,6 @@ export const LABELS = {
         faqHeading: 'Preguntas frecuentes', talkTo: (n) => `Habla con ${n}`, close: 'Cerrar',
         nudgeDefault: (n) => `Hola, soy ${n}. ¿Te ayudo a agendar una cita?`, dismiss: 'Descartar',
         assistant: 'Asistente', rights: 'Todos los derechos reservados.', whatsapp: 'WhatsApp', whatsappText: 'Hola, los encontré en su sitio web.', voiceNote: 'Asistente de voz. Tu micrófono solo se usa mientras hablas.',
+        scroll: 'Desliza', story: 'Historia', concierge: 'Recepción', askAnything: 'Pregunta lo que quieras: precios, horarios, disponibilidad.', tapToTalk: 'Toca para hablar', open: 'Abierto',
     },
 };

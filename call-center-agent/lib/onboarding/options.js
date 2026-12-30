@@ -179,6 +179,7 @@ export const LOOKS = [
 ];
 
 export const STYLES = [
+    { id: 'cinema', en: 'Cinematic', es: 'Cinemático', hint: { en: 'Full-screen scenes like a short film, with giant type.', es: 'Escenas a pantalla completa, como una película, con letras gigantes.' } },
     { id: 'depth', en: 'Layered 3D', es: 'Capas en 3D', hint: { en: 'Objects float over a scene as visitors scroll.', es: 'Objetos que flotan sobre una escena al hacer scroll.' } },
     { id: 'clinic', en: 'Classic', es: 'Clásico', hint: { en: 'A calm, simple page with a large photo.', es: 'Una página sencilla y tranquila con una foto grande.' } },
 ];

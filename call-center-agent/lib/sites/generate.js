@@ -7,7 +7,7 @@ import { adminDb } from '@/lib/firebase/admin';
 import { getSite, saveSite, consumeQuota } from '@/lib/sites/store';
 import { researchBusinessSite, ResearchError } from '@/lib/sites/research';
 import { writeSiteContent } from '@/lib/sites/writer';
-import { sanitizeLang, sanitizeTemplate, slotsFor } from '@/lib/sites/schema';
+import { sanitizeLang, sanitizeTemplate, sanitizeTypeface, slotsFor } from '@/lib/sites/schema';
 import { resolveGeminiKey } from '@/lib/ai/geminiKey';
 import { IMAGE_PROVIDER, queueFlowRender } from '@/lib/sites/images';
 
@@ -56,6 +56,7 @@ export async function generateSiteDraft(business, { uid = null, sourceUrl = '', 
         lang: siteLang,
         content,
         palette: current.palette_locked ? current.palette : result.palette,
+        typeface: current.typeface_locked ? sanitizeTypeface(current.typeface) : sanitizeTypeface(result.typeface),
         image_prompts: result.image_prompts,
         warnings: result.warnings,
         knowledge_summary: result.knowledge_summary,
