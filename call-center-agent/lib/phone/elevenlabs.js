@@ -205,6 +205,34 @@ export async function connectTwilioNumber(business, { phoneNumber, sid, token, l
     return { phone_number: phoneNumber, phone_number_id: res.phone_number_id, connected_at: new Date().toISOString() };
 }
 
+// Brings a SIP-trunk number (Telnyx) into ElevenLabs and points it at the
+// business's agent. Calls arrive from the carrier at sip.rtc.elevenlabs.io;
+// ElevenLabs matches them to this number by the +E.164 destination.
+// If the number is already in ElevenLabs, it's re-pointed instead.
+export async function connectSipNumber(business, { phoneNumber, label, provider = 'telnyx' }) {
+    const agentId = business.phone_agent?.agent_id;
+    if (!agentId) throw new ElevenLabsError('Create the phone agent first.', 400);
+    const existing = (await el('/convai/phone-numbers').catch(() => []))
+        .find?.((n) => n.phone_number === phoneNumber);
+    let id = existing?.phone_number_id;
+    if (id) {
+        await el(`/convai/phone-numbers/${id}`, { method: 'PATCH', body: { agent_id: agentId } });
+    } else {
+        const res = await el('/convai/phone-numbers', {
+            method: 'POST',
+            body: {
+                provider: 'sip_trunk',
+                phone_number: phoneNumber,
+                label: label || business.name,
+                agent_id: agentId,
+                inbound_trunk_config: { media_encryption: 'allowed' },
+            },
+        });
+        id = res.phone_number_id;
+    }
+    return { phone_number: phoneNumber, phone_number_id: id, provider, connected_at: new Date().toISOString() };
+}
+
 // Post-call webhook signature: "t=<unix>,v0=<hex hmac-sha256 of `${t}.${rawBody}`>",
 // rejected when older than 30 minutes (matches ElevenLabs' own SDK).
 export function verifyWebhookSignature(rawBody, header, secret) {
