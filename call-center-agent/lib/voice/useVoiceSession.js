@@ -27,7 +27,8 @@ export function cleanTranscript(text) {
 
 // status codes (UIs translate them): ready | connecting | live | mic-denied |
 // unavailable | rate-limited | failed
-export function useVoiceSession({ slug, parentInstructions = '', kickoff = 'Hello! Begin.', prefetch = false, channel = 'iframe' }) {
+// `lang` ('es' | 'en'): the page's language, so the agent opens in it.
+export function useVoiceSession({ slug, parentInstructions = '', kickoff = 'Hello! Begin.', prefetch = false, channel = 'iframe', lang = '' }) {
     const [config, setConfig] = useState(null);
     const [active, setActive] = useState(false);
     const [connecting, setConnecting] = useState(false);
@@ -53,7 +54,7 @@ export function useVoiceSession({ slug, parentInstructions = '', kickoff = 'Hell
     const setupDoneRef = useRef(false);
     const agentTextRef = useRef('');
     const userTextRef = useRef('');
-    const configRef = useRef({ data: null, at: 0, used: false, instructions: '' });
+    const configRef = useRef({ data: null, at: 0, used: false, instructions: '', lang: '' });
     const activeRef = useRef(false);
     const connectingRef = useRef(false);
     const speakingRef = useRef(false);
@@ -76,7 +77,7 @@ export function useVoiceSession({ slug, parentInstructions = '', kickoff = 'Hell
             const res = await fetch(`/api/agent/${slug}/config`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ mode: 'customer', parent_app_instructions: instructions || '' }),
+                body: JSON.stringify({ mode: 'customer', parent_app_instructions: instructions || '', ...(lang ? { lang } : {}) }),
             });
             data = await res.json().catch(() => ({}));
             if (!res.ok || !data.ephemeral_token) data = { ...data, error: data.error || `Request failed (${res.status})`, status: res.status };
@@ -84,10 +85,10 @@ export function useVoiceSession({ slug, parentInstructions = '', kickoff = 'Hell
             console.error('[Reysponde] config failed', e);
             data = { error: 'Network error', status: 0 };
         }
-        configRef.current = { data, at: Date.now(), used: false, instructions: instructions || '' };
+        configRef.current = { data, at: Date.now(), used: false, instructions: instructions || '', lang };
         setConfig(data);
         return data;
-    }, [slug]);
+    }, [slug, lang]);
 
     useEffect(() => {
         if (prefetch) loadConfig(parentInstructions);
@@ -259,7 +260,7 @@ export function useVoiceSession({ slug, parentInstructions = '', kickoff = 'Hell
             const wanted = instructions ?? instructionsRef.current ?? '';
             instructionsRef.current = wanted;
             let cfg = configRef.current;
-            if (!cfg.data || cfg.data.error || cfg.used || Date.now() - cfg.at > 45000 || cfg.instructions !== wanted) {
+            if (!cfg.data || cfg.data.error || cfg.used || Date.now() - cfg.at > 45000 || cfg.instructions !== wanted || cfg.lang !== lang) {
                 await loadConfig(wanted);
                 cfg = configRef.current;
             }
@@ -359,7 +360,7 @@ export function useVoiceSession({ slug, parentInstructions = '', kickoff = 'Hell
         }
         // The transcript helpers only touch refs and state setters, so they never go stale.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [kickoff, loadConfig, log, stop]);
+    }, [kickoff, lang, loadConfig, log, stop]);
 
     const sendText = useCallback((text, opts = {}) => {
         const t = String(text || '').trim();

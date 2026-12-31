@@ -3,7 +3,7 @@ import { adminDb } from '@/lib/firebase/admin';
 import { GoogleGenAI } from '@google/genai';
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 import { decrypt, isEncrypted } from '@/lib/crypto/vault';
-import { buildAgentPrompt, primaryLanguage } from '@/lib/agent/prompt';
+import { buildAgentPrompt, openingLanguage } from '@/lib/agent/prompt';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,6 +46,8 @@ export async function POST(request, { params }) {
 
         const data = await request.json().catch(() => ({}));
         const parentInstructions = data.parent_app_instructions || "";
+        // Language of the page the visitor opened the agent from ('es' | 'en').
+        const pageLang = ['es', 'en'].includes(data.lang) ? data.lang : '';
 
         // Query Firestore for business config
         const snapshot = await adminDb.collection('businesses')
@@ -67,9 +69,9 @@ export async function POST(request, { params }) {
         const ai = new GoogleGenAI({ apiKey: geminiKey });
 
         // Same prompt builder as the phone agent, so every channel shares the business facts.
-        const primaryLang = primaryLanguage(business);
+        const primaryLang = openingLanguage(business, pageLang).code;
         const phoneNumber = business.phone_number || '';
-        const systemPrompt = buildAgentPrompt(business, { channel: 'web', parentInstructions });
+        const systemPrompt = buildAgentPrompt(business, { channel: 'web', parentInstructions, lang: pageLang });
 
         // ─────────────────────────────────────────────────────────────────
         // SECURITY: never send the master GEMINI_API_KEY to the browser.

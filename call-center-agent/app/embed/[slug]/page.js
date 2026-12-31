@@ -6,10 +6,12 @@ export default async function EmbedPage({ params, searchParams }) {
     const resolvedSearchParams = await searchParams;
     const slug = resolvedParams.slug || 'yo-te-cuido';
     const parentInstructions = resolvedSearchParams.parentInstructions || resolvedSearchParams.instructions || '';
+    // ?lang=es|en: the language of the page the assistant was opened from.
+    const pageLang = ['es', 'en'].includes(resolvedSearchParams.lang) ? resolvedSearchParams.lang : '';
 
     return (
         <div className="w-full h-full overflow-hidden">
-            <VoiceAgent slug={slug} parentInstructions={parentInstructions} />
+            <VoiceAgent slug={slug} parentInstructions={parentInstructions} pageLang={pageLang} />
         </div>
     );
 }

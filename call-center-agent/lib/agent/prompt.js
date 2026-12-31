@@ -14,8 +14,22 @@ export function primaryLanguage(business = {}) {
         : (isSpanish ? 'es-MX' : 'en-US');
 }
 
-function webPrompt(business, handoffInstruction) {
-    return `You are a professional, friendly AI receptionist for ${business.name}.
+// The language a web conversation opens in: the page the visitor is on
+// ('es' / 'en' from the site, ?lang= on the embed) wins over the business's
+// default. The model otherwise tends to greet in English, because this
+// prompt is written in English.
+export function openingLanguage(business = {}, lang = '') {
+    const l = String(lang || '').toLowerCase();
+    const code = l.startsWith('es') ? 'es-MX' : l.startsWith('en') ? 'en-US' : primaryLanguage(business);
+    return String(code).toLowerCase().startsWith('es')
+        ? { code: 'es-MX', name: 'Spanish (Mexico)', native: 'español' }
+        : { code: 'en-US', name: 'English', native: 'English' };
+}
+
+function webPrompt(business, handoffInstruction, opening) {
+    return `LANGUAGE: The visitor is on the ${opening.name} version of the website. Greet them and speak in ${opening.name} from your very first word. Only switch if the visitor speaks to you in another language, and then keep to their language.
+
+You are a professional, friendly AI receptionist for ${business.name}.
 
 BUSINESS DESCRIPTION:
 ${business.description}
@@ -37,7 +51,7 @@ ${handoffInstruction}
 RULES:
 - Keep answers brief, conversational, and natural.
 - Do NOT use emojis, markdown, or special formatting.
-- If the caller speaks Spanish, respond in Spanish. If in English, respond in English.
+- Start in ${opening.name}. If the visitor then speaks another language, respond in that language.
 `;
 }
 
@@ -74,13 +88,13 @@ RULES:
 `;
 }
 
-export function buildAgentPrompt(business = {}, { channel = 'web', parentInstructions = '', canBook = false } = {}) {
+export function buildAgentPrompt(business = {}, { channel = 'web', parentInstructions = '', canBook = false, lang = '' } = {}) {
     const phoneNumber = business.phone_number || '';
     const handoffInstruction = phoneNumber
         ? `- If you can't help, or the caller asks for a human, say you'll flag it for the team and give them this direct number to reach out to right now: ${phoneNumber}.`
         : `- If you can't help, or the caller asks for a human, tell them you've flagged this conversation and the team will follow up shortly. Do NOT invent a phone number or promise a live transfer — none exists.`;
 
-    let prompt = channel === 'phone' ? phonePrompt(business, canBook) : webPrompt(business, handoffInstruction);
+    let prompt = channel === 'phone' ? phonePrompt(business, canBook) : webPrompt(business, handoffInstruction, openingLanguage(business, lang));
     if (parentInstructions) {
         prompt += `\n\n=== PARENT APP INSTRUCTIONS (MANDATORY OVERRIDE) ===\n${parentInstructions}\n====================================================\n`;
     }

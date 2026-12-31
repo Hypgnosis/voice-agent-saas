@@ -98,7 +98,7 @@ export default function TalkWidget({ slug, agentName, businessName, nudge, lang 
                         </div>
                     ) : (
                         <iframe
-                            src={`/embed/${encodeURIComponent(slug)}`}
+                            src={`/embed/${encodeURIComponent(slug)}?lang=${lang === 'es' ? 'es' : 'en'}`}
                             title={t.talkTo(name)}
                             allow="microphone; autoplay"
                             className="flex-1 w-full border-0 bg-black"

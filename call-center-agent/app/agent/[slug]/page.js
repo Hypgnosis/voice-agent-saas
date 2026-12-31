@@ -7,6 +7,8 @@ export default async function AgentPage({ params, searchParams }) {
     const resolvedSearchParams = await searchParams;
     const slug = resolvedParams.slug || 'yo-te-cuido';
     const parentInstructions = resolvedSearchParams.parentInstructions || resolvedSearchParams.instructions || '';
+    // ?lang=es|en: the language of the page the assistant was opened from.
+    const pageLang = ['es', 'en'].includes(resolvedSearchParams.lang) ? resolvedSearchParams.lang : '';
 
-    return <VoiceAgent slug={slug} parentInstructions={parentInstructions} />;
+    return <VoiceAgent slug={slug} parentInstructions={parentInstructions} pageLang={pageLang} />;
 }

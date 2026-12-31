@@ -16,7 +16,7 @@ const COPY = {
         examples: ['What are your hours?', "I'd like to book an appointment.", 'What services do you offer?'],
         placeholder: 'Type a message', talk: 'Tap to talk', end: 'End', useVoice: 'Use voice', send: 'Send',
         handoff: 'Our team will follow up on this conversation.', call: 'Call', mute: 'Mute', unmute: 'Turn sound on',
-        kickoff: 'Hello! Begin.',
+        kickoff: 'Hello! (Greet me in English and say briefly how you can help.)',
     },
     es: {
         ready: 'Listo para hablar', connecting: 'Conectando…', speaking: 'Hablando', listening: 'Escuchando', reading: 'Modo texto',
@@ -26,21 +26,23 @@ const COPY = {
         examples: ['¿Cuál es su horario?', 'Me gustaría agendar una cita.', '¿Qué servicios ofrecen?'],
         placeholder: 'Escriba un mensaje', talk: 'Toque para hablar', end: 'Terminar', useVoice: 'Usar voz', send: 'Enviar',
         handoff: 'Nuestro equipo le dará seguimiento.', call: 'Llamar', mute: 'Silenciar', unmute: 'Activar sonido',
-        kickoff: '¡Hola! Comienza.',
+        kickoff: '¡Hola! (Salúdame en español y dime brevemente en qué me puedes ayudar.)',
     },
 };
 
-export default function VoiceAgent({ slug = 'yo-te-cuido', parentInstructions = '' }) {
-    const [lang, setLang] = useState('en');
-    const v = useVoiceSession({ slug, parentInstructions, prefetch: true, kickoff: COPY[lang].kickoff });
+// `pageLang` ('es' | 'en'): the language of the site the visitor opened the
+// assistant from. It wins over the business's default language.
+export default function VoiceAgent({ slug = 'yo-te-cuido', parentInstructions = '', pageLang = '' }) {
+    const [lang, setLang] = useState(pageLang || 'en');
+    const v = useVoiceSession({ slug, parentInstructions, prefetch: true, kickoff: COPY[lang].kickoff, lang: pageLang });
     const t = COPY[lang];
     const [draft, setDraft] = useState('');
     const endRef = useRef(null);
     const inputRef = useRef(null);
 
-    // The agent's language arrives with its config.
+    // Without a page language, the agent's own language arrives with its config.
     const configLang = (v.config?.primary_lang || '').toLowerCase().startsWith('es') ? 'es' : 'en';
-    if (v.config && configLang !== lang) setLang(configLang);
+    if (!pageLang && v.config && configLang !== lang) setLang(configLang);
 
     useEffect(() => {
         if (v.messages.length) endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });

@@ -12,7 +12,7 @@ const DemoCtx = createContext(null);
 export const useDemo = () => useContext(DemoCtx);
 
 export function DemoProvider({ t, children }) {
-    const session = useVoiceSession({ slug: DEMO_SLUG, kickoff: t.demo.kickoff, channel: 'iframe' });
+    const session = useVoiceSession({ slug: DEMO_SLUG, kickoff: t.demo.kickoff, channel: 'iframe', lang: t.lang });
     const [origin, setOrigin] = useState(null); // 'hero' | 'dock' | null
     const [persona, setPersona] = useState(null);
     const [heroVisible, setHeroVisible] = useState(true);
