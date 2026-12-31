@@ -7,7 +7,7 @@
 // friendly, and none of them renders markup from the content.
 // ═══════════════════════════════════════════════════════════════════════════
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, ChevronDown, MessageCircle, Mic, Phone, Play, RotateCcw, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, ChevronDown, CreditCard, MessageCircle, Mic, Phone, Play, RotateCcw, Send, X } from 'lucide-react';
 import { TalkButton } from '@/components/sites/TalkWidget';
 import { Kinetic, Reveal } from '@/components/sites/Motion';
 import { resolveImage, siteHref } from '@/lib/sites/pages';
@@ -706,6 +706,7 @@ function Cta({ b, ctx }) {
     let action = null;
     if (b.action === 'call' && ctx.tel) action = <a href={ctx.tel} className={pill}><Phone size={16} /> {b.label || ctx.t.call}</a>;
     else if (b.action === 'whatsapp' && ctx.wa) action = <a href={ctx.wa} target="_blank" rel="noopener noreferrer" className={pill}><MessageCircle size={16} /> {b.label || ctx.t.whatsapp}</a>;
+    else if (b.action === 'link' && b.url) action = <a href={b.url} target="_blank" rel="noopener noreferrer" className={pill}><CreditCard size={16} /> {b.label || b.url.replace(/^https:\/\//, '').split('/')[0]}</a>;
     else if (b.action === 'page' && b.page && ctx.site.pages?.some((p) => p.slug === b.page)) action = <a href={siteHref(ctx.links, { page: b.page, lang: ctx.lang })} className={pill}>{b.label || ctx.t.next} <ArrowRight size={16} /></a>;
     else action = <TalkButton disabled={ctx.preview} className={pill}><Mic size={16} /> {b.label || ctx.t.talkTo(ctx.agent)}</TalkButton>;
     return (
@@ -723,7 +724,104 @@ function Cta({ b, ctx }) {
     );
 }
 
-const RENDER = { cards: Cards, person: Person, gallery: Gallery, stages: Stages, protocols: Protocols, videos: Videos, scenarios: Scenarios, timer: Timer, breathing: Breathing, quote: Quote, text: Text, cta: Cta };
+// ── form ────────────────────────────────────────────────────────────────
+const FIELD_TYPE = { name: 'text', email: 'email', phone: 'tel', date: 'date' };
+const AUTOCOMPLETE = { name: 'name', email: 'email', phone: 'tel' };
+
+function Form({ b, ctx }) {
+    const [status, setStatus] = useState('idle'); // idle | sending | sent | failed
+    const formName = /^[a-z0-9-]{1,40}$/.test(b.name || '') ? b.name : 'contact';
+    const input = 'mt-2 w-full rounded-2xl border bg-white/[0.04] px-4 py-3 text-[15px] text-white placeholder:text-white/35 focus:border-white/40 focus:outline-none';
+    const pill = 'inline-flex items-center gap-2 rounded-full bg-white px-6 py-3.5 text-sm !font-semibold text-[#0a0908] hover:bg-white/90';
+
+    // Only a site with a form inbox (Netlify Forms on an exported site) can
+    // receive messages; anywhere else, offer the direct ways to get in touch.
+    if (ctx.links?.forms !== 'netlify') {
+        return (
+            <Shell tight>
+                <div className="cine-glass flex flex-wrap items-end justify-between gap-6 rounded-[28px] p-8 sm:p-10">
+                    <div className="max-w-2xl">
+                        {b.heading && <h2 className="text-[1.9rem] leading-[1.08] sm:text-[2.4rem]" style={{ fontFamily: ctx.type.family, ...ctx.type.heading }}>{b.heading}</h2>}
+                        {b.intro && <p className="mt-4 text-[15px] leading-relaxed" style={{ color: 'var(--mute)' }}>{b.intro}</p>}
+                    </div>
+                    <div className="flex flex-wrap gap-2.5">
+                        <TalkButton disabled={ctx.preview} className={pill}><Mic size={16} /> {ctx.t.talkTo(ctx.agent)}</TalkButton>
+                        {ctx.tel && <a href={ctx.tel} className="cine-glass inline-flex items-center gap-2 rounded-full px-5 py-3.5 text-sm"><Phone size={16} /> {ctx.t.call}</a>}
+                        {ctx.wa && <a href={ctx.wa} target="_blank" rel="noopener noreferrer" className="cine-glass inline-flex items-center gap-2 rounded-full px-5 py-3.5 text-sm"><MessageCircle size={16} /> {ctx.t.whatsapp}</a>}
+                    </div>
+                </div>
+            </Shell>
+        );
+    }
+
+    const submit = async (e) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        setStatus('sending');
+        try {
+            const res = await fetch('/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: new URLSearchParams(new FormData(form)).toString(),
+            });
+            if (!res.ok) throw new Error(String(res.status));
+            form.reset();
+            setStatus('sent');
+        } catch {
+            setStatus('failed');
+        }
+    };
+
+    return (
+        <Shell>
+            <div className="grid gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-14">
+                <Heading heading={b.heading} intro={b.intro} ctx={ctx} />
+                <div className="cine-glass rounded-[28px] p-6 sm:p-9">
+                    {status === 'sent' ? (
+                        <div role="status" className="py-8 text-center">
+                            <Check size={40} className="mx-auto" style={{ color: ctx.glow }} />
+                            <p className="mx-auto mt-5 max-w-md text-[16px] leading-relaxed">{b.success}</p>
+                            <button type="button" onClick={() => setStatus('idle')} className="cine-glass mt-7 rounded-full px-5 py-3 text-sm hover:bg-white/10">{ctx.t.sendAnother}</button>
+                        </div>
+                    ) : (
+                        // data-netlify / netlify-honeypot let Netlify find this form when the site is deployed.
+                        <form name={formName} method="POST" data-netlify="true" netlify-honeypot="bot-field" onSubmit={submit} className="grid gap-5 sm:grid-cols-2">
+                            <input type="hidden" name="form-name" value={formName} />
+                            <p hidden><label>Do not fill this out: <input name="bot-field" tabIndex={-1} autoComplete="off" /></label></p>
+                            {b.fields.map((f, i) => {
+                                const id = `${formName}-${f.field}-${i}`;
+                                const req = f.required === 'yes';
+                                const wide = f.field === 'message' || f.field === 'interest';
+                                return (
+                                    <label key={id} htmlFor={id} className={`block text-[13px] ${wide ? 'sm:col-span-2' : ''}`} style={{ color: 'var(--mute)' }}>
+                                        {f.label} {!req && <span className="opacity-60">{ctx.t.optional}</span>}
+                                        {f.field === 'message' ? (
+                                            <textarea id={id} name="message" rows={5} required={req} placeholder={f.placeholder} className={`${input} resize-y`} style={{ borderColor: 'var(--glass-line)' }} />
+                                        ) : f.field === 'interest' ? (
+                                            <select id={id} name="interest" required={req} defaultValue="" className={`${input} appearance-none`} style={{ borderColor: 'var(--glass-line)' }}>
+                                                <option value="" disabled>{f.placeholder || ctx.t.choose}</option>
+                                                {f.options.map((o) => <option key={o} value={o} className="text-black">{o}</option>)}
+                                            </select>
+                                        ) : (
+                                            <input id={id} name={f.field} type={FIELD_TYPE[f.field] || 'text'} required={req} autoComplete={AUTOCOMPLETE[f.field]} placeholder={f.placeholder} className={input} style={{ borderColor: 'var(--glass-line)' }} />
+                                        )}
+                                    </label>
+                                );
+                            })}
+                            <div className="flex flex-wrap items-center gap-4 sm:col-span-2">
+                                <button type="submit" disabled={status === 'sending'} className={`${pill} disabled:opacity-60`}><Send size={15} /> {status === 'sending' ? ctx.t.sending : b.submit || ctx.t.continue}</button>
+                                {b.note && <p className="text-[12px]" style={{ color: 'var(--mute)' }}>{b.note}</p>}
+                            </div>
+                            {status === 'failed' && <p role="alert" className="text-[14px] text-[#fecaca] sm:col-span-2">{b.error}</p>}
+                        </form>
+                    )}
+                </div>
+            </div>
+        </Shell>
+    );
+}
+
+const RENDER = { form: Form, cards: Cards, person: Person, gallery: Gallery, stages: Stages, protocols: Protocols, videos: Videos, scenarios: Scenarios, timer: Timer, breathing: Breathing, quote: Quote, text: Text, cta: Cta };
 
 // ctx: { site, t, type, glow, accent, links, lang, preview, agent, tel, wa }
 export default function CinemaBlocks({ blocks = [], ctx }) {

@@ -166,6 +166,7 @@ export const LABELS = {
         best: 'The best response', mistake: 'Well meant, but it doesn’t help', harmful: 'This makes it worse', bestWas: 'The best response was',
         continue: 'Continue', seeEnding: 'See how it ends', lesson: 'Remember', tryAgain: 'Try again', another: 'Another situation',
         score: (b, n) => `${b} of ${n} best responses`,
+        optional: '(optional)', sending: 'Sending…', sendAnother: 'Send another message', choose: 'Choose…',
     },
     es: {
         services: 'Servicios', about: 'Nosotros', visit: 'Visítanos', faq: 'Preguntas', call: 'Llamar', talk: 'Habla con nosotros',
@@ -188,5 +189,6 @@ export const LABELS = {
         best: 'La mejor respuesta', mistake: 'Con buena intención, pero no ayuda', harmful: 'Esto lo empeora', bestWas: 'La mejor respuesta era',
         continue: 'Continuar', seeEnding: 'Ver cómo termina', lesson: 'Para recordar', tryAgain: 'Intentar de nuevo', another: 'Otra situación',
         score: (b, n) => `${b} de ${n} mejores respuestas`,
+        optional: '(opcional)', sending: 'Enviando…', sendAnother: 'Enviar otro mensaje', choose: 'Elija…',
     },
 };

@@ -25,6 +25,7 @@ export const MAX_PAGES = 8;
 //   { $ints: [n, min, max] } n whole numbers
 //   { $youtube: true }       an 11-character YouTube video id
 //   { $image: true }         a photo slot ('cine1'…) or one of the site's own assets
+//   { $url: true }           an https:// address
 //   { $list: n, $of: spec }  at most n entries
 //   { field: spec, … }       an object (field names never start with $)
 const STEP_OPTION = { text: 300, quality: { $oneOf: ['best', 'mistake', 'harmful'] }, feedback: 600 };
@@ -63,8 +64,16 @@ export const BLOCKS = {
     quote: { text: 400, by: 80 },
     // Long text: privacy notice, terms, an article.
     text: { heading: 120, body: { $para: 8000 } },
-    // A closing call to action.
-    cta: { heading: 120, body: 400, label: 50, action: { $oneOf: ['talk', 'call', 'whatsapp', 'page'] }, page: 40 },
+    // A closing call to action. "link" opens an outside https address (a
+    // payment page, a booking system) in a new tab.
+    cta: { heading: 120, body: 400, label: 50, action: { $oneOf: ['talk', 'call', 'whatsapp', 'page', 'link'] }, page: 40, url: { $url: true } },
+    // A contact form. It needs somewhere to send to: on a site exported for
+    // Netlify it posts to Netlify Forms (name = the form's inbox); elsewhere
+    // the block shows the direct ways to get in touch instead.
+    form: {
+        heading: 90, intro: 500, name: 40, submit: 40, success: 300, error: 240, note: 240,
+        fields: { $list: 8, $of: { field: { $oneOf: ['name', 'email', 'phone', 'interest', 'message', 'date'] }, label: 60, placeholder: 80, required: { $oneOf: ['no', 'yes'] }, options: { $list: 10, $of: 80 } } },
+    },
 };
 export const BLOCK_KINDS = Object.keys(BLOCKS);
 
@@ -103,6 +112,10 @@ function cleanNode(spec, v) {
         });
     }
     if (spec.$youtube) return typeof v === 'string' && /^[A-Za-z0-9_-]{11}$/.test(v) ? v : '';
+    if (spec.$url) {
+        if (typeof v !== 'string' || v.length > 400) return '';
+        try { return new URL(v).protocol === 'https:' ? v : ''; } catch { return ''; }
+    }
     if (spec.$image) return typeof v === 'string' && (SLOTS.includes(v) || ASSET_RE.test(v)) ? v : '';
     if (spec.$list) {
         const arr = Array.isArray(v) ? v : [];
@@ -198,7 +211,15 @@ export function localizeSite(site, requested) {
 
 // Links between a site's pages, for the public site (/s/slug) and the
 // private preview (/preview/bid?k=key) alike.
+// langPrefix (static exports): /en/page instead of ?lang=en, since plain
+// files can't read the query.
 export function siteHref(links, { page = '', lang = '', hash = '' } = {}) {
+    const alt = lang && links && lang !== links.primary ? lang : '';
+    if (links?.langPrefix) {
+        let path = `${alt ? `/${alt}` : ''}${page ? `/${page}` : ''}`;
+        if (!page) path = alt ? `/${alt}/` : '/';
+        return `${path}${hash ? `#${hash}` : ''}`;
+    }
     if (!links?.base) return hash ? `#${hash}` : '#';
     const q = new URLSearchParams();
     if (links.key) q.set('k', links.key);

@@ -23,7 +23,9 @@ export function TalkButton({ children, className, style, disabled }) {
 // existing /embed/[slug] voice agent, loaded in an iframe only after the
 // visitor opens the panel, so page views don't mint voice tokens.
 // `quiet`: no nudge bubble (the Cinematic template shows its own concierge card).
-export default function TalkWidget({ slug, agentName, businessName, nudge, lang = 'en', preview = false, quiet = false }) {
+// `origin`: where the voice agent lives when the site is hosted elsewhere
+// (a static export on the business's own domain); '' = this app.
+export default function TalkWidget({ slug, agentName, businessName, nudge, lang = 'en', preview = false, quiet = false, origin = '' }) {
     const t = LABELS[lang] || LABELS.en;
     const name = agentName || t.assistant;
     const [open, setOpen] = useState(false);
@@ -98,7 +100,7 @@ export default function TalkWidget({ slug, agentName, businessName, nudge, lang 
                         </div>
                     ) : (
                         <iframe
-                            src={`/embed/${encodeURIComponent(slug)}?lang=${lang === 'es' ? 'es' : 'en'}`}
+                            src={`${origin}/embed/${encodeURIComponent(slug)}?lang=${lang === 'es' ? 'es' : 'en'}`}
                             title={t.talkTo(name)}
                             allow="microphone; autoplay"
                             className="flex-1 w-full border-0 bg-black"

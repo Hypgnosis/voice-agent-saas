@@ -1,0 +1,29 @@
+/* Stylesheet of an exported Cinematic site: Tailwind, built only from the
+   site templates, plus the few base rules the app's globals.css gives them. */
+@import "tailwindcss" source(none);
+@source "../../components/sites";
+@source "../../lib/sites";
+
+@theme inline {
+    --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+    :root { --font-geist: 'Geist', ui-sans-serif, system-ui, sans-serif; color-scheme: dark; }
+    html { -webkit-text-size-adjust: 100%; text-rendering: optimizeLegibility; }
+    body { margin: 0; background: #0a0908; color: #f4f1ec; font-family: var(--font-sans); line-height: 1.55; -webkit-font-smoothing: antialiased; }
+    h1, h2, h3, h4 { text-wrap: balance; }
+    p { text-wrap: pretty; }
+    :focus-visible { outline: 2px solid #e4efe8; outline-offset: 2px; border-radius: 6px; }
+    a, button, summary { transition-property: color, background-color, border-color, opacity, transform, box-shadow; transition-duration: 160ms; transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1); }
+}
+
+@layer components {
+    .num { font-variant-numeric: tabular-nums; }
+}
+
+/* The display faces (see font-shim.js) */
+.nf--cine-luxe { --cine-luxe: 'Bodoni Moda', Didot, Georgia, serif; }
+.nf--cine-editorial { --cine-editorial: 'Italiana', Georgia, serif; }
+.nf--cine-bold { --cine-bold: 'Archivo', Arial, sans-serif; }
+.nf--cine-soft { --cine-soft: 'Fraunces', Georgia, serif; }

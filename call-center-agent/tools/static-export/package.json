@@ -1,0 +1,9 @@
+{
+  "name": "static-export",
+  "private": true,
+  "description": "Exports a Cinematic talking website as plain static files (for drag-and-drop hosting such as Netlify Drop).",
+  "type": "module",
+  "dependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

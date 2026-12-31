@@ -678,7 +678,7 @@ export default function CinemaTemplate({ site, slug, whatsapp = '', preview = fa
                 </div>
             </footer>
 
-            {!preview && <TalkWidget slug={slug} agentName={agent} businessName={brand} nudge={c.agent_nudge} lang={lang} quiet />}
+            {!preview && <TalkWidget slug={slug} agentName={agent} businessName={brand} nudge={c.agent_nudge} lang={lang} quiet origin={links?.embedOrigin || ''} />}
         </div>
     );
 }
