@@ -43,6 +43,12 @@ export function newSite(business) {
         warnings: [],
         source_url: '',
         published: false,
+        // The business's logo (an asset URL), chapter pages, other languages
+        // and 3D depth maps (lib/sites/pages.js).
+        logo: '',
+        pages: [],
+        i18n: {},
+        depth_maps: {},
     };
 }
 

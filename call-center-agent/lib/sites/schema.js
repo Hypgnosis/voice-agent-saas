@@ -152,6 +152,20 @@ export const LABELS = {
         nudgeDefault: (n) => `Hi, I'm ${n}. Can I help you book a visit?`, dismiss: 'Dismiss',
         assistant: 'Assistant', rights: 'All rights reserved.', whatsapp: 'WhatsApp', whatsappText: 'Hi! I found you through your website.', voiceNote: 'Voice assistant. Your microphone is used only while you talk.',
         scroll: 'Scroll', story: 'Story', concierge: 'Concierge', askAnything: 'Ask anything: prices, hours, availability.', tapToTalk: 'Tap to talk', open: 'Open',
+        // Pages, menu and languages
+        menu: 'Menu', closeMenu: 'Close menu', openPage: 'Open', home: 'Home', explore: 'Explore',
+        next: 'Next', langName: { es: 'Español', en: 'English' }, language: 'Language', back: 'Back',
+        // Blocks
+        start: 'Start', pause: 'Pause', resume: 'Continue', reset: 'Reset', done: 'Done', seconds: 'seconds',
+        secondsLeft: (n) => `${n} seconds left.`, chime: 'Soft chime at the end', startAgain: 'Start again',
+        inhale: 'Breathe in', hold: 'Hold', exhale: 'Breathe out', ready: 'When you are ready', startBreathing: 'Start breathing', stop: 'Stop',
+        cycles: (n) => `Cycles completed: ${n}`,
+        stage: 'Stage', tipsHeading: 'What usually helps', critical: 'Critical', urgent: 'Urgent', info: 'Good to know', signs: 'Signs', whatToDo: 'What to do', callNow: (n) => `Call ${n}`,
+        playVideo: 'Play video', all: 'All',
+        begin: 'Begin', allScenarios: 'All situations', why: 'Why this happens', stepOf: (i, n) => `Step ${i} of ${n}`,
+        best: 'The best response', mistake: 'Well meant, but it doesn’t help', harmful: 'This makes it worse', bestWas: 'The best response was',
+        continue: 'Continue', seeEnding: 'See how it ends', lesson: 'Remember', tryAgain: 'Try again', another: 'Another situation',
+        score: (b, n) => `${b} of ${n} best responses`,
     },
     es: {
         services: 'Servicios', about: 'Nosotros', visit: 'Visítanos', faq: 'Preguntas', call: 'Llamar', talk: 'Habla con nosotros',
@@ -160,5 +174,19 @@ export const LABELS = {
         nudgeDefault: (n) => `Hola, soy ${n}. ¿Te ayudo a agendar una cita?`, dismiss: 'Descartar',
         assistant: 'Asistente', rights: 'Todos los derechos reservados.', whatsapp: 'WhatsApp', whatsappText: 'Hola, los encontré en su sitio web.', voiceNote: 'Asistente de voz. Tu micrófono solo se usa mientras hablas.',
         scroll: 'Desliza', story: 'Historia', concierge: 'Recepción', askAnything: 'Pregunta lo que quieras: precios, horarios, disponibilidad.', tapToTalk: 'Toca para hablar', open: 'Abierto',
+        // Páginas, menú e idiomas
+        menu: 'Menú', closeMenu: 'Cerrar menú', openPage: 'Ver', home: 'Inicio', explore: 'Explora',
+        next: 'Siguiente', langName: { es: 'Español', en: 'English' }, language: 'Idioma', back: 'Volver',
+        // Bloques
+        start: 'Iniciar', pause: 'Pausar', resume: 'Continuar', reset: 'Reiniciar', done: 'Listo', seconds: 'segundos',
+        secondsLeft: (n) => `Quedan ${n} segundos.`, chime: 'Sonido suave al terminar', startAgain: 'Empezar de nuevo',
+        inhale: 'Inhala', hold: 'Sostén', exhale: 'Exhala', ready: 'Cuando quiera', startBreathing: 'Empezar a respirar', stop: 'Detener',
+        cycles: (n) => `Ciclos completados: ${n}`,
+        stage: 'Etapa', tipsHeading: 'Lo que suele ayudar', critical: 'Crítico', urgent: 'Urgente', info: 'Para saber', signs: 'Señales', whatToDo: 'Qué hacer', callNow: (n) => `Llamar al ${n}`,
+        playVideo: 'Reproducir video', all: 'Todos',
+        begin: 'Comenzar', allScenarios: 'Todas las situaciones', why: 'Por qué pasa', stepOf: (i, n) => `Paso ${i} de ${n}`,
+        best: 'La mejor respuesta', mistake: 'Con buena intención, pero no ayuda', harmful: 'Esto lo empeora', bestWas: 'La mejor respuesta era',
+        continue: 'Continuar', seeEnding: 'Ver cómo termina', lesson: 'Para recordar', tryAgain: 'Intentar de nuevo', another: 'Otra situación',
+        score: (b, n) => `${b} de ${n} mejores respuestas`,
     },
 };

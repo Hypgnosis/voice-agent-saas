@@ -7,9 +7,10 @@ import DepthHero from '@/components/sites/DepthHero';
 import CinemaTemplate from '@/components/sites/CinemaTemplate';
 import { PALETTES, LABELS } from '@/lib/sites/schema';
 
-export default function SiteRenderer({ site, slug, whatsapp = '', preview = false }) {
+// links / page: chapter pages and languages, which only Cinematic draws.
+export default function SiteRenderer({ site, slug, whatsapp = '', preview = false, links = null, page = '' }) {
     if (site?.template === 'cinema') {
-        return <CinemaTemplate site={site} slug={slug} whatsapp={whatsapp} preview={preview} />;
+        return <CinemaTemplate site={site} slug={slug} whatsapp={whatsapp} preview={preview} links={links} page={page} />;
     }
     if (site?.template !== 'depth') {
         return <ClinicTemplate site={site} slug={slug} whatsapp={whatsapp} preview={preview} />;

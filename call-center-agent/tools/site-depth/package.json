@@ -1,0 +1,11 @@
+{
+  "name": "site-depth",
+  "private": true,
+  "description": "Makes the 3D depth maps of a Cinematic site's photos (run on the owner's computer, like the Flow render worker).",
+  "type": "module",
+  "scripts": { "start": "node run.mjs" },
+  "dependencies": {
+    "@huggingface/transformers": "^3.8.1",
+    "sharp": "0.34.5"
+  }
+}

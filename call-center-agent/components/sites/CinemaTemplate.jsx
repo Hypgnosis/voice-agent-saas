@@ -10,14 +10,23 @@
 // reduced motion); one passive scroll listener writes --p (0 → 1) on each
 // scene so the covered scene dims, eases back and its text drifts away.
 // Phones and short screens drop the pinning, so no content is ever clipped.
+//
+// 3D: a photo with a depth map (site.depth_maps) becomes a DepthPhoto, a
+// real photo the camera moves inside. Pages: site.pages are extra chapters
+// (guides, a simulator, videos…) drawn from CinemaBlocks, each opening on
+// its own scene. Languages: the route hands over the site already in the
+// visitor's language (localizeSite), and the switch links to the other one.
 // ═══════════════════════════════════════════════════════════════════════════
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Clock, MapPin, Mail, MessageCircle, Mic, Phone } from 'lucide-react';
+import { ArrowRight, Clock, Globe, MapPin, Mail, Menu as MenuIcon, MessageCircle, Mic, Phone, X } from 'lucide-react';
 import TalkWidget, { TalkButton } from '@/components/sites/TalkWidget';
 import { Kinetic, Reveal, CountUp } from '@/components/sites/Motion';
 import { telHref, waHref } from '@/components/sites/ClinicTemplate';
 import { CINEMA_TYPE } from '@/components/sites/cinemaFonts';
+import DepthPhoto from '@/components/sites/DepthPhoto';
+import CinemaBlocks from '@/components/sites/CinemaBlocks';
 import { LABELS, PALETTES } from '@/lib/sites/schema';
+import { depthFor, resolveImage, siteHref, siteLogo } from '@/lib/sites/pages';
 
 const CSS = `
 .cine { --glass: rgba(14,12,11,.42); --glass-line: rgba(255,255,255,.14); --ink: #f4f1ec; --mute: rgba(244,241,236,.68); --muted: var(--mute); --surface: #161311; --line: var(--glass-line); }
@@ -136,15 +145,155 @@ function useScrolled(rootRef) {
     return scrolled;
 }
 
-// A photo, or a deliberate dark gradient while it's still being rendered.
-function Frame({ src, accent }) {
+// A photo (in 3D when it has a depth map), or a deliberate dark gradient
+// while it's still being rendered.
+function Frame({ src, depth, accent, priority = false }) {
+    let inner;
+    if (src && depth) inner = <DepthPhoto src={src} depth={depth} priority={priority} />;
+    // eslint-disable-next-line @next/next/no-img-element
+    else if (src) inner = <img src={src} alt="" className="cine-photo" fetchPriority={priority ? 'high' : undefined} />;
+    else inner = <div className="cine-photo" style={{ background: `radial-gradient(120% 90% at 70% 30%, ${accent}55, transparent 60%), linear-gradient(180deg, #1a1612, #0a0908)` }} />;
+    return <div className="cine-frame">{inner}</div>;
+}
+
+// The business's logo on a light badge: logos are made for white paper, and
+// most would vanish on the dark film palette.
+function Logo({ src, size = 40, alt = '' }) {
+    if (!src) return null;
     return (
-        <div className="cine-frame">
-            {src
-                // eslint-disable-next-line @next/next/no-img-element
-                ? <img src={src} alt="" className="cine-photo" />
-                : <div className="cine-photo" style={{ background: `radial-gradient(120% 90% at 70% 30%, ${accent}55, transparent 60%), linear-gradient(180deg, #1a1612, #0a0908)` }} />}
+        <span className="grid shrink-0 place-items-center overflow-hidden rounded-[28%] bg-[#FBFAF7] shadow-[0_6px_24px_-10px_rgba(0,0,0,.8)] ring-1 ring-white/20" style={{ width: size, height: size }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={src} alt={alt} className="h-full w-full object-contain" />
+        </span>
+    );
+}
+
+// Language switch: plain links, so each language has its own address.
+function LangSwitch({ langs, lang, hrefFor, t, compact = false }) {
+    if (!langs || langs.length < 2) return null;
+    return (
+        <nav aria-label={t.language} className={`cine-glass flex shrink-0 items-center rounded-full p-1 text-[12px] ${compact ? '' : 'gap-0.5'}`}>
+            {!compact && <Globe size={13} className="mx-1.5 opacity-60" aria-hidden="true" />}
+            {langs.map((l) => (
+                <a
+                    key={l}
+                    href={hrefFor(l)}
+                    hrefLang={l}
+                    lang={l}
+                    aria-current={l === lang ? 'true' : undefined}
+                    title={t.langName[l]}
+                    className={`rounded-full px-2.5 py-1 uppercase tracking-[0.12em] ${l === lang ? 'bg-white text-[#0a0908]' : 'hover:bg-white/10'}`}
+                    style={l === lang ? undefined : { color: 'var(--mute)' }}
+                >
+                    {l}
+                </a>
+            ))}
+        </nav>
+    );
+}
+
+// Full-screen menu: every page as a giant line of type, plus the home
+// page's sections, the language and the direct ways to reach the business.
+function MenuOverlay({ open, onClose, preview, type, t, glow, pages, current, sections, hrefFor, langSwitch, tel, wa, phone, logo }) {
+    useEffect(() => {
+        if (!open) return undefined;
+        const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+        const root = document.documentElement;
+        const prev = root.style.overflow;
+        root.style.overflow = 'hidden';
+        window.addEventListener('keydown', onKey);
+        return () => { root.style.overflow = prev; window.removeEventListener('keydown', onKey); };
+    }, [open, onClose]);
+    if (!open) return null;
+    return (
+        <div role="dialog" aria-modal="true" aria-label={t.menu} className={`${preview ? 'absolute' : 'fixed'} inset-0 z-[80] overflow-y-auto`} style={{ background: 'rgba(10,9,8,.92)', WebkitBackdropFilter: 'blur(24px)', backdropFilter: 'blur(24px)' }}>
+            <div className="mx-auto flex min-h-full max-w-[1400px] flex-col px-5 pb-10 pt-5 sm:px-10">
+                <div className="flex items-center justify-between gap-4">
+                    <Logo src={logo} size={42} />
+                    {langSwitch}
+                    <button type="button" onClick={onClose} aria-label={t.closeMenu} className="cine-glass ml-auto grid h-11 w-11 place-items-center rounded-full hover:bg-white/10"><X size={18} /></button>
+                </div>
+                <nav className="mt-10 flex-1" aria-label={t.menu}>
+                    <ol className="space-y-1">
+                        <li><a href={hrefFor('')} onClick={onClose} className="group flex items-baseline gap-4 py-1.5" style={{ fontFamily: type.family, ...type.heading }}>
+                            <span className="num w-8 shrink-0 text-[12px]" style={{ color: glow }}>00</span>
+                            <span className={`text-[2.4rem] leading-[1.05] transition-opacity sm:text-[4rem] ${current ? 'opacity-60 group-hover:opacity-100' : ''}`}>{t.home}</span>
+                        </a></li>
+                        {pages.map((pg, i) => (
+                            <li key={pg.slug}><a href={hrefFor(pg.slug)} onClick={onClose} aria-current={current === pg.slug ? 'page' : undefined} className="group flex items-baseline gap-4 py-1.5" style={{ fontFamily: type.family, ...type.heading }}>
+                                <span className="num w-8 shrink-0 text-[12px]" style={{ color: glow }}>{String(i + 1).padStart(2, '0')}</span>
+                                <span className={`text-[2.4rem] leading-[1.05] transition-opacity sm:text-[4rem] ${current === pg.slug ? '' : 'opacity-60 group-hover:opacity-100'}`}>{pg.nav || pg.title}</span>
+                            </a></li>
+                        ))}
+                    </ol>
+                </nav>
+                <div className="mt-10 grid gap-6 border-t pt-6 text-[14px] sm:grid-cols-2" style={{ borderColor: 'var(--glass-line)' }}>
+                    {sections.length > 0 && (
+                        <ul className="flex flex-wrap gap-x-5 gap-y-2" style={{ color: 'var(--mute)' }}>
+                            {sections.map(([id, label]) => <li key={id}><a href={hrefFor('', id)} onClick={onClose} className="hover:text-white">{label}</a></li>)}
+                        </ul>
+                    )}
+                    <div className="flex flex-wrap gap-2.5 sm:justify-end">
+                        {tel && <a href={tel} className="cine-glass inline-flex items-center gap-2 rounded-full px-4 py-2.5"><Phone size={15} /> {phone}</a>}
+                        {wa && <a href={wa} target="_blank" rel="noopener noreferrer" className="cine-glass inline-flex items-center gap-2 rounded-full px-4 py-2.5"><MessageCircle size={15} /> {t.whatsapp}</a>}
+                    </div>
+                </div>
+            </div>
         </div>
+    );
+}
+
+// A chapter page: it opens on its own scene, then its blocks.
+function PageView({ site, page, ctx, n, total, next, hrefFor }) {
+    const { t, type, glow, accent } = ctx;
+    const src = resolveImage(site, page.image);
+    const nextSrc = next ? resolveImage(site, next.image) : '';
+    return (
+        <>
+            {src ? (
+                <section id="top" data-scene data-in="1" className="cine-scene cine-hero" style={{ '--span': 1.15 }}>
+                    <div className="cine-stage">
+                        <Frame src={src} depth={depthFor(site, src)} accent={accent} priority />
+                        <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(0,0,0,.5) 0%, rgba(0,0,0,.08) 30%, rgba(0,0,0,.35) 55%, rgba(0,0,0,.9) 100%)' }} />
+                        <div className="cine-shade" />
+                        <div className="cine-copy relative flex h-full min-h-[inherit] flex-col justify-end px-5 pb-16 pt-28 sm:px-10 sm:pb-20">
+                            <div className="mx-auto w-full max-w-[1400px]">
+                                {n > 0 && <div className="cine-rise" style={{ '--d': '300ms' }}><Index n={n} total={total} label={page.nav || page.title} /></div>}
+                                {page.kicker && <p className="cine-rise mt-6 text-[12px] uppercase tracking-[0.28em]" style={{ color: glow, '--d': '450ms' }}>{page.kicker}</p>}
+                                <Kinetic as="h1" text={page.title} className="mt-4 max-w-5xl text-[2.6rem] leading-[1] sm:text-[clamp(3.4rem,6.4vw,6.6rem)]" style={{ fontFamily: type.family, ...type.heading, textShadow: '0 10px 50px rgba(0,0,0,.35)' }} />
+                                {page.intro && <p className="cine-rise mt-6 max-w-2xl text-[15px] leading-relaxed sm:text-[17px]" style={{ color: 'var(--mute)', '--d': '900ms' }}>{page.intro}</p>}
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            ) : (
+                <section id="top" className="relative px-5 pb-4 pt-32 sm:px-10 sm:pt-40" style={{ background: `radial-gradient(70% 60% at 85% 0%, ${accent}40, transparent 70%)` }}>
+                    <div className="mx-auto max-w-[1400px]">
+                        {n > 0 && <Index n={n} total={total} label={page.nav || page.title} />}
+                        {page.kicker && <p className={`${n > 0 ? 'mt-6' : ''} text-[12px] uppercase tracking-[0.28em]`} style={{ color: glow }}>{page.kicker}</p>}
+                        <Kinetic as="h1" text={page.title} className="mt-4 max-w-5xl text-[2.4rem] leading-[1.02] sm:text-[4.6rem]" style={{ fontFamily: type.family, ...type.heading }} />
+                        {page.intro && <p className="mt-6 max-w-2xl text-[15px] leading-relaxed sm:text-[17px]" style={{ color: 'var(--mute)' }}>{page.intro}</p>}
+                    </div>
+                </section>
+            )}
+            <div className="relative z-10" style={{ background: '#0a0908' }}>
+                <CinemaBlocks blocks={page.blocks} ctx={ctx} />
+                {next && (
+                    <a href={hrefFor(next.slug)} className="group relative block h-[62svh] min-h-[380px] overflow-hidden">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        {nextSrc && <img src={nextSrc} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover opacity-70 transition duration-[1.6s] ease-out group-hover:scale-[1.04] group-hover:opacity-90" />}
+                        <span className="absolute inset-0" style={{ background: 'linear-gradient(180deg, #0a0908 0%, rgba(10,9,8,.35) 35%, rgba(10,9,8,.75) 100%)' }} />
+                        <span className="relative mx-auto flex h-full max-w-[1400px] flex-col justify-end px-5 pb-14 sm:px-10">
+                            <span className="text-[11px] uppercase tracking-[0.3em]" style={{ color: glow }}>{t.next}</span>
+                            <span className="mt-3 flex items-end justify-between gap-6">
+                                <span className="text-[2.6rem] leading-[1] sm:text-[clamp(3.4rem,6vw,6rem)]" style={{ fontFamily: type.family, ...type.heading }}>{next.nav || next.title}</span>
+                                <span className="mb-2 grid h-14 w-14 shrink-0 place-items-center rounded-full bg-white text-[#0a0908] transition-transform group-hover:translate-x-1"><ArrowRight size={20} /></span>
+                            </span>
+                        </span>
+                    </a>
+                )}
+            </div>
+        </>
     );
 }
 
@@ -171,9 +320,12 @@ function Display({ text, type, className, style, as: Tag = 'h2', accent }) {
     );
 }
 
-export default function CinemaTemplate({ site, slug, whatsapp = '', preview = false }) {
+// links: { base, key, primary } for page and language addresses (see
+// siteHref); page: the slug of the chapter being shown, '' for home.
+export default function CinemaTemplate({ site, slug, whatsapp = '', preview = false, links = null, page = '' }) {
     const rootRef = useRef(null);
     const wordRef = useRef(null);
+    const [menuOpen, setMenuOpen] = useState(false);
     useScenes(rootRef);
     const scrolled = useScrolled(rootRef);
 
@@ -184,6 +336,7 @@ export default function CinemaTemplate({ site, slug, whatsapp = '', preview = fa
     const type = CINEMA_TYPE[site.typeface] || CINEMA_TYPE.luxe;
     const images = site.images || {};
     const brand = c.brand_name || '';
+    const logo = siteLogo(site);
     const agent = c.agent_name || t.assistant;
     const tel = telHref(c.phone);
     const wa = waHref(whatsapp, t.whatsappText);
@@ -192,18 +345,35 @@ export default function CinemaTemplate({ site, slug, whatsapp = '', preview = fa
     const glow = p.accentSoft;
     useFitWord(wordRef, `${big}|${site.typeface}`);
 
+    const pages = Array.isArray(site.pages) ? site.pages : [];
+    const mainPages = pages.filter((pg) => pg.menu !== 'footer');
+    const current = page ? pages.find((pg) => pg.slug === page) : null;
+    const langs = site.langs || [lang];
+    // Addresses: another page (or home, with a section), and this page in another language.
+    const hrefFor = (pg, hash = '') => (links ? siteHref(links, { page: pg, lang, hash }) : (hash ? `#${hash}` : '#top'));
+    const langHref = (l) => (links ? siteHref(links, { page: current?.slug || '', lang: l }) : '#');
+    const ctx = { site, t, type, glow, accent: p.accent, links, lang, preview, agent, tel, wa };
+
     const hasStory = c.about_body || c.highlights?.length;
     const hasServices = c.services?.length > 0;
     const hasVisit = c.address || c.phone || c.email || c.hours?.length || wa;
     const scenes = [true, hasStory, hasServices, hasVisit].filter(Boolean).length;
     let n = 1;
 
-    const nav = [
+    const sections = [
         hasStory && ['story', c.about_heading ? t.about : t.story],
         hasServices && ['services', t.services],
         hasVisit && ['visit', t.visit],
         c.faqs?.length && ['faq', t.faq],
     ].filter(Boolean);
+    // With chapters, the bar lists them; without, it jumps along the home page.
+    const nav = mainPages.length
+        ? mainPages.slice(0, 4).map((pg) => [pg.slug, pg.nav || pg.title, hrefFor(pg.slug)])
+        : sections.map(([id, label]) => [id, label, current ? hrefFor('', id) : `#${id}`]);
+    const hasMenu = pages.length > 0;
+    const pageIndex = current ? mainPages.indexOf(current) : -1;
+    const nextPage = pageIndex >= 0 ? (mainPages[pageIndex + 1] || null) : null;
+    const langSwitch = <LangSwitch langs={langs} lang={lang} hrefFor={langHref} t={t} />;
 
     const pill = 'inline-flex items-center gap-2 rounded-full px-5 py-3 text-sm !font-semibold';
 
@@ -220,24 +390,57 @@ export default function CinemaTemplate({ site, slug, whatsapp = '', preview = fa
             <header className="sticky top-0 z-50 -mb-16 h-16 px-4 sm:px-7">
                 <div className={`mx-auto flex h-full max-w-[1400px] items-center justify-between gap-4 transition-[background,backdrop-filter] duration-300 ${scrolled ? 'rounded-b-2xl px-3 [backdrop-filter:blur(14px)] bg-black/30' : ''}`}>
                     {/* Phones: the name may take two lines rather than lose its end */}
-                    <a href="#top" className="line-clamp-2 min-w-0 text-[12px] uppercase leading-[1.3] tracking-[0.2em] sm:line-clamp-none sm:truncate sm:text-[15px] sm:tracking-[0.32em]" style={{ fontFamily: type.family }}>{brand}</a>
+                    <a href={hrefFor('')} className="flex min-w-0 items-center gap-3" aria-label={brand}>
+                        <Logo src={logo} size={42} />
+                        <span className="line-clamp-2 min-w-0 text-[12px] uppercase leading-[1.3] tracking-[0.2em] sm:line-clamp-none sm:truncate sm:text-[15px] sm:tracking-[0.32em]" style={{ fontFamily: type.family }}>{brand}</span>
+                    </a>
                     {nav.length > 0 && (
-                        <nav className="cine-glass hidden items-center gap-1 rounded-full p-1 md:flex">
-                            {nav.map(([id, label]) => (
-                                <a key={id} href={`#${id}`} className="rounded-full px-4 py-1.5 text-[13px] hover:bg-white/10" style={{ color: 'var(--mute)' }}>{label}</a>
+                        <nav className={`cine-glass hidden items-center gap-1 rounded-full p-1 ${hasMenu ? 'xl:flex' : 'md:flex'}`}>
+                            {nav.map(([id, label, href]) => (
+                                <a key={id} href={href} aria-current={current?.slug === id ? 'page' : undefined} className={`whitespace-nowrap rounded-full px-4 py-1.5 text-[13px] ${current?.slug === id ? 'bg-white/15 text-white' : 'hover:bg-white/10'}`} style={current?.slug === id ? undefined : { color: 'var(--mute)' }}>{label}</a>
                             ))}
                         </nav>
                     )}
-                    <TalkButton disabled={preview} className="inline-flex shrink-0 items-center gap-2 rounded-full bg-white px-4 py-2 text-[13px] !font-semibold text-[#0a0908] hover:bg-white/90">
-                        <span className="cine-pulse h-2 w-2 rounded-full" style={{ background: p.accent }} /> {c.cta_label || t.talkTo(agent)}
-                    </TalkButton>
+                    <div className="flex shrink-0 items-center gap-2">
+                        <div className="hidden sm:block">{langSwitch}</div>
+                        <TalkButton disabled={preview} className={`${hasMenu ? 'hidden sm:inline-flex' : 'inline-flex'} shrink-0 items-center gap-2 rounded-full bg-white px-4 py-2 text-[13px] !font-semibold text-[#0a0908] hover:bg-white/90`}>
+                            <span className="cine-pulse h-2 w-2 rounded-full" style={{ background: p.accent }} /> {c.cta_label || t.talkTo(agent)}
+                        </TalkButton>
+                        {hasMenu && (
+                            <button type="button" onClick={() => setMenuOpen(true)} aria-label={t.menu} aria-expanded={menuOpen} className="cine-glass inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-[13px] hover:bg-white/10">
+                                <MenuIcon size={16} /> <span className="hidden sm:inline">{t.menu}</span>
+                            </button>
+                        )}
+                    </div>
                 </div>
             </header>
+            <MenuOverlay
+                open={menuOpen}
+                onClose={() => setMenuOpen(false)}
+                preview={preview}
+                type={type}
+                t={t}
+                glow={glow}
+                pages={pages}
+                current={current?.slug || ''}
+                sections={sections}
+                hrefFor={hrefFor}
+                langSwitch={langSwitch}
+                tel={tel}
+                wa={wa}
+                phone={c.phone}
+                logo={logo}
+            />
+
+            {current ? (
+                <PageView site={site} page={current} ctx={ctx} n={pageIndex + 1} total={mainPages.length} next={nextPage || (pageIndex >= 0 ? { slug: '', nav: t.home, image: 'cine1' } : null)} hrefFor={hrefFor} />
+            ) : (
+            <>
 
             {/* 01 Opening */}
             <section id="top" data-scene data-in="1" className="cine-scene cine-hero" style={{ '--span': 1.6 }}>
                 <div className="cine-stage">
-                    <Frame src={images.cine1} accent={p.accent} />
+                    <Frame src={images.cine1} depth={depthFor(site, images.cine1)} accent={p.accent} priority />
                     <div className="absolute inset-0 hidden sm:block" style={{ background: 'linear-gradient(180deg, rgba(0,0,0,.45) 0%, rgba(0,0,0,0) 26%, rgba(0,0,0,0) 48%, rgba(0,0,0,.78) 100%)' }} />
                     <div className="absolute inset-0 sm:hidden" style={{ background: 'linear-gradient(180deg, rgba(0,0,0,.5) 0%, rgba(0,0,0,.05) 22%, rgba(0,0,0,.15) 40%, rgba(0,0,0,.88) 62%, rgba(0,0,0,.95) 100%)' }} />
                     <div className="cine-shade" />
@@ -298,7 +501,7 @@ export default function CinemaTemplate({ site, slug, whatsapp = '', preview = fa
             {hasStory && (
                 <section id="story" data-scene data-in="0" className="cine-scene" style={{ '--span': 1.5 }}>
                     <div className="cine-stage">
-                        <Frame src={images.cine2} accent={p.accent} />
+                        <Frame src={images.cine2} depth={depthFor(site, images.cine2)} accent={p.accent} />
                         <div className="absolute inset-0 hidden sm:block" style={{ background: 'linear-gradient(90deg, rgba(0,0,0,.86) 0%, rgba(0,0,0,.62) 40%, rgba(0,0,0,.12) 76%)' }} />
                         {/* Phones: the text runs the full width, so the whole frame dims */}
                         <div className="absolute inset-0 sm:hidden" style={{ background: 'linear-gradient(180deg, rgba(0,0,0,.72) 0%, rgba(0,0,0,.62) 50%, rgba(0,0,0,.82) 100%)' }} />
@@ -332,7 +535,7 @@ export default function CinemaTemplate({ site, slug, whatsapp = '', preview = fa
             {hasServices && (
                 <section id="services" data-scene data-in="0" className="cine-scene" style={{ '--span': 1.5 }}>
                     <div className="cine-stage">
-                        <Frame src={images.cine3} accent={p.accent} />
+                        <Frame src={images.cine3} depth={depthFor(site, images.cine3)} accent={p.accent} />
                         <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(0,0,0,.62) 0%, rgba(0,0,0,.5) 40%, rgba(0,0,0,.86) 100%)' }} />
                         <div className="cine-shade" />
                         <div className="cine-copy relative mx-auto flex h-full min-h-[inherit] max-w-[1400px] flex-col justify-end gap-8 px-5 py-24 sm:px-10">
@@ -363,7 +566,7 @@ export default function CinemaTemplate({ site, slug, whatsapp = '', preview = fa
             {hasVisit && (
                 <section id="visit" data-scene data-in="0" className="cine-scene" style={{ '--span': 1.25 }}>
                     <div className="cine-stage">
-                        <Frame src={images.cine4} accent={p.accent} />
+                        <Frame src={images.cine4} depth={depthFor(site, images.cine4)} accent={p.accent} />
                         {/* Darkest behind the words (left); the glass card carries its own blur */}
                         <div className="absolute inset-0 hidden lg:block" style={{ background: 'linear-gradient(90deg, rgba(0,0,0,.82) 0%, rgba(0,0,0,.6) 45%, rgba(0,0,0,.38) 100%)' }} />
                         <div className="absolute inset-0 lg:hidden" style={{ background: 'linear-gradient(180deg, rgba(0,0,0,.74) 0%, rgba(0,0,0,.64) 50%, rgba(0,0,0,.84) 100%)' }} />
@@ -404,6 +607,35 @@ export default function CinemaTemplate({ site, slug, whatsapp = '', preview = fa
                 </section>
             )}
 
+            {/* The chapters: one tall card per page */}
+            {mainPages.length > 0 && (
+                <section id="explore" className="relative z-10 py-20 sm:py-28" style={{ background: '#0a0908' }}>
+                    <div className="mx-auto max-w-[1400px] px-5 sm:px-10">
+                        <Kinetic as="h2" text={t.explore} className="text-[2.4rem] leading-[1.02] sm:text-[4rem]" style={{ fontFamily: type.family, ...type.heading }} />
+                    </div>
+                    <ul className={`mx-auto mt-10 flex max-w-[1400px] snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-2 sm:px-10 lg:grid lg:overflow-visible ${mainPages.length % 3 === 0 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`} style={{ scrollbarWidth: 'none' }}>
+                        {mainPages.map((pg, i) => {
+                            const img = resolveImage(site, pg.image);
+                            return (
+                                <Reveal as="li" key={pg.slug} delay={80 + i * 90} className="w-[78%] shrink-0 snap-start sm:w-[46%] lg:w-auto">
+                                    <a href={hrefFor(pg.slug)} className={`group relative block overflow-hidden rounded-[24px] ${mainPages.length % 3 === 0 ? 'aspect-[4/5] lg:aspect-[5/4]' : 'aspect-[4/5]'}`} style={{ border: '1px solid var(--glass-line)' }}>
+                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                        {img ? <img src={img} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-[1.4s] ease-out group-hover:scale-[1.06]" /> : <span className="absolute inset-0" style={{ background: `radial-gradient(120% 90% at 70% 20%, ${p.accent}88, #0f0d0b 70%)` }} />}
+                                        <span className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(0,0,0,.15) 30%, rgba(0,0,0,.85) 100%)' }} />
+                                        <span className="absolute inset-x-0 bottom-0 p-5">
+                                            <span className="num text-[12px]" style={{ color: glow }}>{String(i + 1).padStart(2, '0')}</span>
+                                            <span className="mt-2 block text-[1.7rem] leading-[1.05]" style={{ fontFamily: type.family, ...type.heading }}>{pg.nav || pg.title}</span>
+                                            {pg.kicker && pg.kicker !== (pg.nav || pg.title) && <span className="mt-2 block text-[13px] leading-snug" style={{ color: 'var(--mute)' }}>{pg.kicker}</span>}
+                                            <span className="mt-4 inline-flex items-center gap-1.5 text-[12px] uppercase tracking-[0.22em]">{t.openPage} <ArrowRight size={13} className="transition-transform group-hover:translate-x-1" /></span>
+                                        </span>
+                                    </a>
+                                </Reveal>
+                            );
+                        })}
+                    </ul>
+                </section>
+            )}
+
             {/* Questions, then the credits */}
             {c.faqs?.length > 0 && (
                 <section id="faq" className="relative z-10 px-5 py-24 sm:px-10" style={{ background: '#0a0908' }}>
@@ -423,12 +655,23 @@ export default function CinemaTemplate({ site, slug, whatsapp = '', preview = fa
                     </div>
                 </section>
             )}
+            </>
+            )}
 
             {/* Bottom padding keeps the floating talk button off the text */}
             <footer className="relative z-10 border-t px-5 pb-28 pt-10 sm:px-10" style={{ borderColor: 'var(--glass-line)', background: '#0a0908' }}>
                 <div className="mx-auto flex max-w-[1400px] flex-col justify-between gap-4 text-[13px] sm:flex-row sm:items-end" style={{ color: 'var(--mute)' }}>
-                    <p className="text-[clamp(2rem,6vw,4.5rem)] leading-none" style={{ fontFamily: type.family, ...type.big, color: 'var(--ink)' }}>{brand}</p>
+                    <div className="flex items-center gap-5">
+                        <Logo src={logo} size={88} alt={brand} />
+                        <p className="text-[clamp(2rem,6vw,4.5rem)] leading-none" style={{ fontFamily: type.family, ...type.big, color: 'var(--ink)' }}>{brand}</p>
+                    </div>
                     <div className="sm:text-right">
+                        {pages.length > 0 && (
+                            <ul className="mb-4 flex flex-wrap gap-x-4 gap-y-1.5 sm:justify-end">
+                                {pages.map((pg) => <li key={pg.slug}><a href={hrefFor(pg.slug)} className="hover:text-white">{pg.nav || pg.title}</a></li>)}
+                            </ul>
+                        )}
+                        {langs.length > 1 && <div className="mb-4 flex sm:justify-end"><LangSwitch langs={langs} lang={lang} hrefFor={langHref} t={t} /></div>}
                         {c.tagline && <p>{c.tagline}</p>}
                         <p className="mt-1">© {new Date().getFullYear()} {brand}. {t.rights}</p>
                     </div>

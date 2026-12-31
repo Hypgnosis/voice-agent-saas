@@ -10,6 +10,8 @@ import { writeSiteContent } from '@/lib/sites/writer';
 import { sanitizeLang, sanitizeTemplate, sanitizeTypeface, slotsFor } from '@/lib/sites/schema';
 import { resolveGeminiKey } from '@/lib/ai/geminiKey';
 import { IMAGE_PROVIDER, queueFlowRender } from '@/lib/sites/images';
+import { SITE_LANGS, sanitizeI18n } from '@/lib/sites/pages';
+import { translateSite } from '@/lib/sites/translate';
 
 export class SiteDraftError extends Error {
     constructor(message, status) { super(message); this.status = status; }
@@ -17,7 +19,9 @@ export class SiteDraftError extends Error {
 
 // softResearch: if the business website can't be read, carry on without it
 // (the questionnaire) instead of failing (the builder, where the owner typed it).
-export async function generateSiteDraft(business, { uid = null, sourceUrl = '', notes = '', lang, template, softResearch = false } = {}) {
+// alsoLangs: other languages to write the site in. Languages the site already
+// has, and "Both" from the questionnaire, are always kept up to date.
+export async function generateSiteDraft(business, { uid = null, sourceUrl = '', notes = '', lang, template, softResearch = false, alsoLangs = [] } = {}) {
     const current = await getSite(business);
     const siteLang = sanitizeLang(lang || current.lang || business.language);
     const siteTemplate = sanitizeTemplate(template || current.template);
@@ -64,6 +68,29 @@ export async function generateSiteDraft(business, { uid = null, sourceUrl = '', 
         source_pages: source?.pages || [],
         generated_at: new Date().toISOString(),
     }, uid);
+
+    // The other language(s): the home page is re-translated on every
+    // generation so it never goes stale; chapter pages that already have a
+    // translation keep it (they may have been checked by hand).
+    const bilingual = business.onboarding?.answers?.business?.languages === 'both';
+    const others = [...new Set([...alsoLangs, ...Object.keys(current.i18n || {}), ...(bilingual ? SITE_LANGS : [])])]
+        .filter((l) => SITE_LANGS.includes(l) && l !== siteLang);
+    if (others.length) {
+        const pages = Array.isArray(current.pages) ? current.pages : [];
+        const i18n = { ...(current.i18n || {}) };
+        const warnings = [...result.warnings];
+        for (const to of others) {
+            try {
+                const kept = i18n[to]?.pages?.length ? i18n[to].pages : null;
+                const tr = await translateSite({ ai, content, pages, from: siteLang, to, withPages: !kept && pages.length > 0 });
+                i18n[to] = { content: tr.content, pages: kept || tr.pages };
+            } catch (e) {
+                console.error('site translation failed:', e?.message || e);
+                warnings.push(`The ${to === 'es' ? 'Spanish' : 'English'} version couldn't be written this time. Generate again to retry.`);
+            }
+        }
+        await saveSite(business.id, { i18n: sanitizeI18n(i18n, siteLang, pages), warnings }, uid);
+    }
 
     // Give the voice agent the same facts as the site, but never overwrite
     // a knowledge base the owner already wrote.
